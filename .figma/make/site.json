@@ -1,0 +1,10 @@
+{
+  "description": "This app offers users a seamless workout management experience, featuring login capabilities and personalized training configurations powered by Supabase.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

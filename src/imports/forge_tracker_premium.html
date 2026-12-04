@@ -1,0 +1,1578 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Forge Tracker Premium</title>
+    <!-- Tailwind CSS para estilização premium e moderna -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            DEFAULT: '#22a05e',
+                            dark: '#1b804b',
+                            light: '#2ec475',
+                            bg: '#050505'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- React & Babel CDNs -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        body {
+            background-color: #050505;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Otimização de barra de rolagem estética */
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0d0d0d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #22a05e;
+            border-radius: 4px;
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        .animate-fadeIn {
+            animation: fadeIn 0.3s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-zinc-100 font-sans antialiased">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Biblioteca de Ícones SVG nativos
+        const Icons = {
+            Dumbbell: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m6.5 6.5 11 11" /><path d="m21 21-1-1" /><path d="m3 3 1 1" /><path d="m18 22 4-4" /><path d="m2 6 4-4" /><path d="m3 10 7-7" /><path d="m14 21 7-7" /><path d="M6.5 12.5 12.5 6.5" /><path d="m11.5 17.5 6-6" />
+                </svg>
+            ),
+            Flame: () => (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+                </svg>
+            ),
+            TrendingUp: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" /><polyline points="17 6 23 6 23 12" />
+                </svg>
+            ),
+            Clipboard: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                </svg>
+            ),
+            User: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
+                </svg>
+            ),
+            Plus: () => (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
+                </svg>
+            ),
+            Trash: () => (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                </svg>
+            ),
+            Check: () => (
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                </svg>
+            ),
+            Heart: ({ filled }) => (
+                <svg className={`h-5 w-5 transition-colors duration-200 ${filled ? 'fill-red-500 text-red-500' : 'text-zinc-400'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                </svg>
+            ),
+            MessageCircle: () => (
+                <svg className="h-5 w-5 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+                </svg>
+            ),
+            Camera: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /><circle cx="12" cy="13" r="3" />
+                </svg>
+            ),
+            Rss: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 11a9 9 0 0 1 9 9" /><path d="M4 4a16 16 0 0 1 16 16" /><circle cx="5" cy="19" r="1" />
+                </svg>
+            ),
+            Instagram: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                </svg>
+            ),
+            Calendar: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+            ),
+            Share2: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><line x1="8.59" y1="13.51" x2="15.42" y2="17.49" /><line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+                </svg>
+            ),
+            Close: () => (
+                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+            )
+        };
+
+        // PRESETS COMPLETOS EXTRAÍDOS DO SEU PDF (Upper A, Lower A, Upper B, Lower B)
+        const PRESET_TEMPLATES = [
+            {
+                id: 'preset-cutting',
+                name: 'Hipertrofia (Cutting)',
+                description: 'Foco em manter massa muscular e maximizar a definição do seu PDF original.',
+                weeks: 8,
+                days: [
+                    {
+                        id: 'cut-ua',
+                        name: 'Upper A',
+                        exercises: [
+                            { id: 'cut-ua-1', name: 'Supino reto barra', sets: 4, repsTarget: '6-8' },
+                            { id: 'cut-ua-2', name: 'Barra fixa com peso', sets: 4, repsTarget: '6-10' },
+                            { id: 'cut-ua-3', name: 'Supino inclinado halteres', sets: 3, repsTarget: '8-12' },
+                            { id: 'cut-ua-4', name: 'Remada apoiada', sets: 3, repsTarget: '8-12' },
+                            { id: 'cut-ua-5', name: 'Elevação lateral', sets: 4, repsTarget: '10-20' },
+                            { id: 'cut-ua-6', name: 'Tríceps', sets: 3, repsTarget: '8-15' },
+                            { id: 'cut-ua-7', name: 'Rosca direta', sets: 3, repsTarget: '8-15' }
+                        ]
+                    },
+                    {
+                        id: 'cut-la',
+                        name: 'Lower A',
+                        exercises: [
+                            { id: 'cut-la-1', name: 'Agachamento livre', sets: 4, repsTarget: '5-8' },
+                            { id: 'cut-la-2', name: 'Stiff / RDL', sets: 4, repsTarget: '6-10' },
+                            { id: 'cut-la-3', name: 'Leg Press', sets: 3, repsTarget: '10-15' },
+                            { id: 'cut-la-4', name: 'Mesa flexora', sets: 3, repsTarget: '10-15' },
+                            { id: 'cut-la-5', name: 'Panturrilha em pé', sets: 5, repsTarget: '8-15' },
+                            { id: 'cut-la-6', name: 'Abdômen', sets: 4, repsTarget: '15-20' }
+                        ]
+                    },
+                    {
+                        id: 'cut-ub',
+                        name: 'Upper B',
+                        exercises: [
+                            { id: 'cut-ub-1', name: 'Supino inclinado barra', sets: 4, repsTarget: '6-10' },
+                            { id: 'cut-ub-2', name: 'Remada curvada', sets: 4, repsTarget: '6-10' },
+                            { id: 'cut-ub-3', name: 'Desenvolvimento', sets: 3, repsTarget: '8-12' },
+                            { id: 'cut-ub-4', name: 'Puxada alta', sets: 3, repsTarget: '8-12' },
+                            { id: 'cut-ub-5', name: 'Crucifixo máquina/cabo', sets: 3, repsTarget: '10-15' },
+                            { id: 'cut-ub-6', name: 'Elevação lateral', sets: 4, repsTarget: '10-20' },
+                            { id: 'cut-ub-7', name: 'Tríceps', sets: 3, repsTarget: '8-15' },
+                            { id: 'cut-ub-8', name: 'Rosca inclinada', sets: 3, repsTarget: '8-15' }
+                        ]
+                    },
+                    {
+                        id: 'cut-lb',
+                        name: 'Lower B',
+                        exercises: [
+                            { id: 'cut-lb-1', name: 'Hack Squat ou Front Squat', sets: 4, repsTarget: '6-10' },
+                            { id: 'cut-lb-2', name: 'Terra romeno', sets: 3, repsTarget: '6-10' },
+                            { id: 'cut-lb-3', name: 'Afundo Búlgaro', sets: 3, repsTarget: '8-12' },
+                            { id: 'cut-lb-4', name: 'Flexora', sets: 3, repsTarget: '10-15' },
+                            { id: 'cut-lb-5', name: 'Panturrilha sentado', sets: 5, repsTarget: '10-20' },
+                            { id: 'cut-lb-6', name: 'Abdômen', sets: 4, repsTarget: '15-20' }
+                        ]
+                    }
+                ]
+            },
+            {
+                id: 'preset-powerbuilding',
+                name: 'Powerbuilding (Bulking)',
+                description: 'Foco híbrido: Força nos compostos e hipertrofia estética nos isoladores.',
+                weeks: 10,
+                days: [
+                    {
+                        id: 'pb-ua',
+                        name: 'Upper A (Força)',
+                        exercises: [
+                            { id: 'pb-ua-1', name: 'Supino reto', sets: 5, repsTarget: '3-5' },
+                            { id: 'pb-ua-2', name: 'Barra fixa com peso', sets: 5, repsTarget: '3-5' },
+                            { id: 'pb-ua-3', name: 'Supino inclinado', sets: 3, repsTarget: '6-8' },
+                            { id: 'pb-ua-4', name: 'Remada', sets: 3, repsTarget: '6-8' },
+                            { id: 'pb-ua-5', name: 'Elevação lateral', sets: 3, repsTarget: '12-15' }
+                        ]
+                    },
+                    {
+                        id: 'pb-la',
+                        name: 'Lower A (Força)',
+                        exercises: [
+                            { id: 'pb-la-1', name: 'Agachamento', sets: 5, repsTarget: '3-5' },
+                            { id: 'pb-la-2', name: 'Terra romeno', sets: 4, repsTarget: '5-8' },
+                            { id: 'pb-la-3', name: 'Leg Press', sets: 3, repsTarget: '8-10' },
+                            { id: 'pb-la-4', name: 'Panturrilha', sets: 4, repsTarget: '10-15' }
+                        ]
+                    },
+                    {
+                        id: 'pb-ub',
+                        name: 'Upper B (Hipertrofia)',
+                        exercises: [
+                            { id: 'pb-ub-1', name: 'Supino inclinado', sets: 4, repsTarget: '8-12' },
+                            { id: 'pb-ub-2', name: 'Puxada alta', sets: 4, repsTarget: '8-12' },
+                            { id: 'pb-ub-3', name: 'Desenvolvimento', sets: 3, repsTarget: '8-12' },
+                            { id: 'pb-ub-4', name: 'Remada', sets: 3, repsTarget: '8-12' },
+                            { id: 'pb-ub-5', name: 'Bíceps', sets: 4, repsTarget: '10-15' },
+                            { id: 'pb-ub-6', name: 'Tríceps', sets: 4, repsTarget: '10-15' }
+                        ]
+                    },
+                    {
+                        id: 'pb-lb',
+                        name: 'Lower B (Hipertrofia)',
+                        exercises: [
+                            { id: 'pb-lb-1', name: 'Hack squat', sets: 4, repsTarget: '8-12' },
+                            { id: 'pb-lb-2', name: 'Stiff', sets: 4, repsTarget: '8-12' },
+                            { id: 'pb-lb-3', name: 'Afundo búlgaro', sets: 3, repsTarget: '10-12' },
+                            { id: 'pb-lb-4', name: 'Flexora', sets: 3, repsTarget: '10-15' },
+                            { id: 'pb-lb-5', name: 'Panturrilha', sets: 5, repsTarget: '10-20' }
+                        ]
+                    }
+                ]
+            }
+        ];
+
+        const DEFAULT_POST_PHOTO = "https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=600&q=80";
+
+        // Subcomponente de Post do Feed que isola estado e permite clicar no perfil
+        function PostCard({ post, onLike, onAddComment, onClickAuthor }) {
+            const [cmtText, setCmtText] = useState('');
+
+            const handleSendComment = () => {
+                if (!cmtText.trim()) return;
+                onAddComment(post.id, cmtText);
+                setCmtText('');
+            };
+
+            return (
+                <div className="bg-zinc-950 border border-zinc-900 rounded-2xl overflow-hidden p-4 flex flex-col gap-3 animate-fadeIn">
+                    {/* Cabeçalho */}
+                    <div className="flex items-center justify-between">
+                        <div 
+                            onClick={() => onClickAuthor({
+                                username: post.userTag.replace('@', ''),
+                                name: post.userName,
+                                avatar: post.userAvatar,
+                                bio: 'Atleta do Forge Tracker em progressão de carga! ⚔️',
+                                instagram: 'forge_atleta'
+                            })}
+                            className="flex items-center gap-2.5 cursor-pointer hover:opacity-80 transition"
+                        >
+                            <div className="h-8 w-8 rounded-full bg-zinc-900 overflow-hidden border border-zinc-800 flex items-center justify-center">
+                                {post.userAvatar ? (
+                                    <img src={post.userAvatar} className="h-full w-full object-cover" />
+                                ) : (
+                                    <div className="h-full w-full flex items-center justify-center bg-zinc-800 text-brand text-xs font-bold font-mono">
+                                        {post.userName.substring(0, 1).toUpperCase()}
+                                    </div>
+                                )}
+                            </div>
+                            <div>
+                                <h4 className="text-xs font-bold text-white">{post.userName}</h4>
+                                <span className="text-[9px] font-mono text-zinc-500">{post.userTag} • {post.date}</span>
+                            </div>
+                        </div>
+                        <span className="text-[9px] font-mono text-brand font-bold bg-brand/5 border border-brand/10 px-2 py-0.5 rounded">
+                            {post.workoutName}
+                        </span>
+                    </div>
+
+                    {/* Foto de Progressão */}
+                    {post.photo && (
+                        <div className="w-full bg-zinc-900 rounded-xl overflow-hidden border border-zinc-900">
+                            <img 
+                                src={post.photo} 
+                                alt="Registo de Treino"
+                                className="w-full h-auto object-cover max-h-72" 
+                            />
+                        </div>
+                    )}
+
+                    <p className="text-xs text-zinc-300 leading-relaxed">
+                        {post.caption}
+                    </p>
+
+                    {/* Curtidas / Comentários */}
+                    <div className="flex items-center gap-4 pt-1.5 border-t border-zinc-900/60">
+                        <button 
+                            onClick={() => onLike(post.id)}
+                            className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-red-500 transition-colors duration-200"
+                        >
+                            <Icons.Heart filled={post.hasLiked} />
+                            <span className="font-mono text-[11px] font-bold">{post.likes}</span>
+                        </button>
+                        <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                            <Icons.MessageCircle />
+                            <span className="font-mono text-[11px] font-bold">{post.comments.length}</span>
+                        </div>
+                    </div>
+
+                    {/* Comentários */}
+                    <div className="bg-zinc-900/30 p-2.5 rounded-xl flex flex-col gap-2">
+                        {post.comments.map((cmt) => (
+                            <div key={cmt.id} className="text-[11px] flex flex-col gap-0.5 border-b border-zinc-900/50 pb-1 last:border-none">
+                                <span className="font-bold text-brand">{cmt.author}</span>
+                                <span className="text-zinc-300">{cmt.text}</span>
+                            </div>
+                        ))}
+
+                        <div className="flex items-center gap-1.5 mt-1 border-t border-zinc-900 pt-2">
+                            <input 
+                                type="text" 
+                                placeholder="Escreva algo..."
+                                value={cmtText}
+                                onChange={(e) => setCmtText(e.target.value)}
+                                className="flex-1 bg-zinc-900 text-[10px] text-white border border-zinc-800 rounded p-1.5 focus:outline-none focus:border-brand/40"
+                            />
+                            <button 
+                                onClick={handleSendComment}
+                                className="text-[10px] font-bold text-brand bg-zinc-950 border border-zinc-850 px-2.5 py-1.5 rounded hover:bg-brand hover:text-black"
+                            >
+                                Enviar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('hoje'); 
+            const [toast, setToast] = useState(null);
+
+            // --- Estados Persistidos ---
+            const [profile, setProfile] = useState(() => {
+                const saved = localStorage.getItem('forge_profile_v4_pt_ultimate');
+                return saved ? JSON.parse(saved) : {
+                    name: 'Guerreiro da Força',
+                    username: 'forge_user',
+                    bio: 'Foco constante e progressão contínua. ⚔️',
+                    instagram: 'forge_atleta',
+                    avatar: '', 
+                    weight: '80',
+                    height: '175',
+                    age: '24'
+                };
+            });
+
+            const [cycles, setCycles] = useState(() => {
+                const saved = localStorage.getItem('forge_cycles_v4_pt_ultimate');
+                return saved ? JSON.parse(saved) : PRESET_TEMPLATES;
+            });
+
+            const [activeCycleId, setActiveCycleId] = useState(() => {
+                return localStorage.getItem('forge_active_cycle_id_v4_pt_ultimate') || PRESET_TEMPLATES[0].id;
+            });
+
+            // Lista de utilizadores que está a seguir
+            const [following, setFollowing] = useState(() => {
+                const saved = localStorage.getItem('forge_following_v4_pt_ultimate');
+                return saved ? JSON.parse(saved) : [
+                    { username: 'treinador_alpha', name: 'Treinador Alpha', bio: 'Coach de Powerbuilding e Hipertrofia.', instagram: 'treinador_alpha' },
+                    { username: 'ferro_e_foco', name: 'Ferro & Foco', bio: 'Consistência vence o talento.', instagram: 'ferro_e_foco' }
+                ];
+            });
+
+            // Detalhe de Perfil selecionado para visualização/visita
+            const [selectedUser, setSelectedUserProfile] = useState(null);
+
+            const [sessions, setSessions] = useState(() => {
+                const saved = localStorage.getItem('forge_sessions_v4_pt_ultimate');
+                if (saved) return JSON.parse(saved);
+                
+                const mockSessions = {};
+                const cId = PRESET_TEMPLATES[0].id; 
+                const dId = 'cut-ua'; 
+
+                mockSessions[`${cId}_w1_d${dId}`] = {
+                    completed: true,
+                    date: '10/05/2026',
+                    notes: 'Semana 1 concluída! Excelente ativação do peitoral.',
+                    setsData: {
+                        'cut-ua-1': [
+                            { weight: '60', reps: '8' },
+                            { weight: '60', reps: '8' }
+                        ]
+                    }
+                };
+
+                mockSessions[`${cId}_w2_d${dId}`] = {
+                    completed: true,
+                    date: '17/05/2026',
+                    notes: 'Subi carga! Execução controlada.',
+                    setsData: {
+                        'cut-ua-1': [
+                            { weight: '64', reps: '8' },
+                            { weight: '64', reps: '8' }
+                        ]
+                    }
+                };
+
+                mockSessions[`${cId}_w3_d${dId}`] = {
+                    completed: true,
+                    date: '24/05/2026',
+                    notes: 'Novos recordes de força atingidos hoje.',
+                    setsData: {
+                        'cut-ua-1': [
+                            { weight: '68', reps: '8' },
+                            { weight: '68', reps: '7' }
+                        ]
+                    }
+                };
+
+                return mockSessions;
+            });
+
+            const [feedPosts, setFeedPosts] = useState(() => {
+                const saved = localStorage.getItem('forge_feed_v4_pt_ultimate');
+                return saved ? JSON.parse(saved) : [
+                    {
+                        id: 'post-mock-1',
+                        userAvatar: '',
+                        userName: 'Guerreiro da Força',
+                        userTag: '@forge_user',
+                        date: 'Ontem',
+                        workoutName: 'Upper A Concluído',
+                        caption: 'Primeira progressão sólida do ciclo! Subi para 68kg de Supino Reto na última série de hoje. ⚔️🚀',
+                        photo: DEFAULT_POST_PHOTO,
+                        likes: 18,
+                        hasLiked: false,
+                        comments: [
+                            { id: 'c1', author: '@treinador_alpha', text: 'Muito bem, mantendo a consistência!' },
+                            { id: 'c2', author: '@ferro_e_foco', text: 'Excelente carga para a semana 3!' }
+                        ]
+                    }
+                ];
+            });
+
+            const [currentWeek, setCurrentWeek] = useState(4); 
+            const [currentDayId, setCurrentDayId] = useState('');
+            const [workoutPhoto, setWorkoutPhoto] = useState(''); 
+
+            // --- Hook de Leitura de Link de Partilha ---
+            useEffect(() => {
+                const params = new URLSearchParams(window.location.search);
+                const sharedProfileBase64 = params.get('share');
+                if (sharedProfileBase64) {
+                    try {
+                        const decoded = JSON.parse(atob(sharedProfileBase64));
+                        setSelectedUserProfile(decoded);
+                        // Limpa a URL para que no refresh o modal não reabra
+                        window.history.replaceState({}, document.title, window.location.pathname);
+                        showToastMsg(`Perfil de @${decoded.username} importado!`);
+                    } catch(e) {
+                        console.error("Erro ao carregar perfil compartilhado", e);
+                        showToastMsg('Erro ao ler link de partilha.', 'error');
+                    }
+                }
+            }, []);
+
+            useEffect(() => {
+                localStorage.setItem('forge_profile_v4_pt_ultimate', JSON.stringify(profile));
+            }, [profile]);
+
+            useEffect(() => {
+                localStorage.setItem('forge_cycles_v4_pt_ultimate', JSON.stringify(cycles));
+            }, [cycles]);
+
+            useEffect(() => {
+                localStorage.setItem('forge_active_cycle_id_v4_pt_ultimate', activeCycleId);
+            }, [activeCycleId]);
+
+            useEffect(() => {
+                localStorage.setItem('forge_sessions_v4_pt_ultimate', JSON.stringify(sessions));
+            }, [sessions]);
+
+            useEffect(() => {
+                localStorage.setItem('forge_feed_v4_pt_ultimate', JSON.stringify(feedPosts));
+            }, [feedPosts]);
+
+            useEffect(() => {
+                localStorage.setItem('forge_following_v4_pt_ultimate', JSON.stringify(following));
+            }, [following]);
+
+            // Reset inicializador de dia
+            useEffect(() => {
+                const active = cycles.find(c => c.id === activeCycleId) || cycles[0];
+                if (active && active.days.length > 0) {
+                    const match = active.days.find(d => d.id === currentDayId);
+                    if (!match) {
+                        setCurrentDayId(active.days[0].id);
+                    }
+                }
+            }, [activeCycleId, cycles, currentDayId]);
+
+            const showToastMsg = (text) => {
+                setToast(text);
+                setTimeout(() => setToast(null), 2500);
+            };
+
+            const activeCycle = cycles.find(c => c.id === activeCycleId) || cycles[0];
+            const currentDay = activeCycle?.days.find(d => d.id === currentDayId) || activeCycle?.days[0];
+            const sessionKey = `${activeCycleId}_w${currentWeek}_d${currentDay?.id}`;
+            const currentSession = sessions[sessionKey] || { completed: false, date: '', notes: '', setsData: {} };
+
+            // Gerador de Link de Partilha
+            const handleShareMyProfile = () => {
+                const sharePayload = {
+                    username: profile.username,
+                    name: profile.name,
+                    bio: profile.bio,
+                    instagram: profile.instagram,
+                    avatar: profile.avatar,
+                    streak: calculateStreak() || 3
+                };
+                try {
+                    const encoded = btoa(JSON.stringify(sharePayload));
+                    const shareUrl = `${window.location.origin}${window.location.pathname}?share=${encoded}`;
+                    
+                    // Copiar para clipboard de forma robusta
+                    const tempInput = document.createElement('textarea');
+                    tempInput.value = shareUrl;
+                    document.body.appendChild(tempInput);
+                    tempInput.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(tempInput);
+
+                    showToastMsg('Link de partilha copiado! Envie ao seu amigo.');
+                } catch(e) {
+                    showToastMsg('Erro ao gerar link.', 'error');
+                }
+            };
+
+            // Seguir ou Deixar de seguir
+            const handleToggleFollow = (userObj) => {
+                const isFollowing = following.some(f => f.username === userObj.username);
+                if (isFollowing) {
+                    setFollowing(following.filter(f => f.username !== userObj.username));
+                    showToastMsg(`Deixou de seguir @${userObj.username}`);
+                } else {
+                    setFollowing([...following, {
+                        username: userObj.username,
+                        name: userObj.name,
+                        avatar: userObj.avatar || '',
+                        bio: userObj.bio || 'Atleta Forge Club ⚔️',
+                        instagram: userObj.instagram || ''
+                    }]);
+                    showToastMsg(`A seguir @${userObj.username}!`);
+                }
+            };
+
+            // Ajuste rápido de carga (+ / -)
+            const adjustWorkoutValue = (exId, setIdx, field, isAdd, step = 1, defaultVal = 10) => {
+                const updatedSessions = { ...sessions };
+                if (!updatedSessions[sessionKey]) {
+                    updatedSessions[sessionKey] = { completed: false, date: '', notes: '', setsData: {} };
+                }
+                if (!updatedSessions[sessionKey].setsData[exId]) {
+                    updatedSessions[sessionKey].setsData[exId] = [];
+                }
+
+                const sets = [...updatedSessions[sessionKey].setsData[exId]];
+                while (sets.length <= setIdx) {
+                    sets.push({ weight: '', reps: '' });
+                }
+
+                let current = parseFloat(sets[setIdx][field]);
+                if (isNaN(current)) {
+                    current = defaultVal;
+                } else {
+                    current = isAdd ? current + step : Math.max(0, current - step);
+                }
+
+                sets[setIdx][field] = parseFloat(current.toFixed(1)).toString();
+                updatedSessions[sessionKey].setsData[exId] = sets;
+                setSessions(updatedSessions);
+            };
+
+            const handleManualSetChange = (exId, setIdx, field, val) => {
+                const updatedSessions = { ...sessions };
+                if (!updatedSessions[sessionKey]) {
+                    updatedSessions[sessionKey] = { completed: false, date: '', notes: '', setsData: {} };
+                }
+                if (!updatedSessions[sessionKey].setsData[exId]) {
+                    updatedSessions[sessionKey].setsData[exId] = [];
+                }
+
+                const sets = [...updatedSessions[sessionKey].setsData[exId]];
+                while (sets.length <= setIdx) {
+                    sets.push({ weight: '', reps: '' });
+                }
+
+                sets[setIdx][field] = val;
+                updatedSessions[sessionKey].setsData[exId] = sets;
+                setSessions(updatedSessions);
+            };
+
+            const getPreviousPerformance = (exName) => {
+                if (currentWeek <= 1) return null;
+                for (let w = currentWeek - 1; w >= 1; w--) {
+                    for (const d of activeCycle.days) {
+                        const prevKey = `${activeCycleId}_w${w}_d${d.id}`;
+                        const prevSess = sessions[prevKey];
+                        if (prevSess && prevSess.completed) {
+                            const match = d.exercises.find(e => e.name.toLowerCase() === exName.toLowerCase());
+                            if (match && prevSess.setsData[match.id]) {
+                                const data = prevSess.setsData[match.id];
+                                if (data.some(s => s.weight || s.reps)) {
+                                    return { week: w, dayName: d.name, sets: data };
+                                }
+                            }
+                        }
+                    }
+                }
+                return null;
+            };
+
+            const completeTrainingSession = () => {
+                const updated = { ...sessions };
+                if (!updated[sessionKey]) {
+                    updated[sessionKey] = { completed: false, date: '', notes: '', setsData: {} };
+                }
+                const newStatus = !updated[sessionKey].completed;
+                updated[sessionKey].completed = newStatus;
+                updated[sessionKey].date = newStatus ? new Date().toLocaleDateString('pt-PT') : '';
+                setSessions(updated);
+
+                if (newStatus) {
+                    const newPost = {
+                        id: `post-${Date.now()}`,
+                        userAvatar: profile.avatar,
+                        userName: profile.name,
+                        userTag: `@${profile.username}`,
+                        date: 'Agora mesmo',
+                        workoutName: `${currentDay?.name} (Semana ${currentWeek})`,
+                        caption: currentSession.notes || 'Mais uma sessão finalizada com determinação! 🚀🔥',
+                        photo: workoutPhoto || DEFAULT_POST_PHOTO,
+                        likes: 0,
+                        hasLiked: false,
+                        comments: []
+                    };
+                    setFeedPosts([newPost, ...feedPosts]);
+                    setWorkoutPhoto(''); 
+                    showToastMsg('Treino registado e publicado!');
+                    setActiveTab('feed');
+                } else {
+                    showToastMsg('Treino reaberto.');
+                }
+            };
+
+            const handleImageUpload = (e, targetSetter) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        targetSetter(reader.result);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const toggleLikePost = (postId) => {
+                setFeedPosts(feedPosts.map(post => {
+                    if (post.id === postId) {
+                        return {
+                            ...post,
+                            likes: post.hasLiked ? post.likes - 1 : post.likes + 1,
+                            hasLiked: !post.hasLiked
+                        };
+                    }
+                    return post;
+                }));
+            };
+
+            const addCommentToPost = (postId, text) => {
+                if (!text.trim()) return;
+                setFeedPosts(feedPosts.map(post => {
+                    if (post.id === postId) {
+                        return {
+                            ...post,
+                            comments: [
+                                ...post.comments,
+                                { id: `c-${Date.now()}`, author: `@${profile.username}`, text: text }
+                            ]
+                        };
+                    }
+                    return post;
+                }));
+            };
+
+            const calculateStreak = () => {
+                const completedDates = Object.values(sessions)
+                    .filter(s => s.completed && s.date)
+                    .map(s => s.date);
+                
+                if (completedDates.length === 0) return 0;
+
+                const uniqueDates = [...new Set(completedDates)].map(d => {
+                    const [day, month, year] = d.split('/');
+                    return new Date(year, month - 1, day).getTime();
+                }).sort((a,b) => b - a);
+
+                let streak = 0;
+                let currentDayMs = new Date().setHours(0,0,0,0);
+                const oneDayMs = 24 * 60 * 60 * 1000;
+
+                const latestWorkout = uniqueDates[0];
+                if (currentDayMs - latestWorkout > oneDayMs * 2) { 
+                    return 0; 
+                }
+
+                let expected = latestWorkout;
+                for(let i=0; i < uniqueDates.length; i++) {
+                    if (expected - uniqueDates[i] <= oneDayMs) {
+                        streak++;
+                        expected = uniqueDates[i];
+                    } else {
+                        break;
+                    }
+                }
+                return streak;
+            };
+
+            const getChartDataPoints = () => {
+                const benchPressHistory = [];
+                const completedKeys = Object.keys(sessions)
+                    .filter(k => sessions[k]?.completed)
+                    .sort();
+
+                completedKeys.forEach(key => {
+                    const session = sessions[key];
+                    const [cId, wPart] = key.split('_');
+                    const weekNum = parseInt(wPart.replace('w', ''));
+
+                    const cycleObj = cycles.find(c => c.id === cId);
+                    if (cycleObj) {
+                        cycleObj.days.forEach(day => {
+                            const match = day.exercises.find(e => e.name.toLowerCase().includes('supino reto'));
+                            if (match && session.setsData[match.id]) {
+                                const maxWeight = Math.max(...session.setsData[match.id].map(s => parseFloat(s.weight) || 0));
+                                if (maxWeight > 0) {
+                                    benchPressHistory.push({ week: weekNum, weight: maxWeight });
+                                }
+                            }
+                        });
+                    }
+                });
+
+                benchPressHistory.sort((a, b) => a.week - b.week);
+                return { benchPressHistory };
+            };
+
+            const chartData = getChartDataPoints();
+            const streakVal = calculateStreak();
+
+            const getProgress = () => {
+                if (!activeCycle) return { percent: 0, done: 0, total: 0 };
+                const total = activeCycle.totalWeeks * activeCycle.days.length;
+                let done = 0;
+                for (let w = 1; w <= activeCycle.totalWeeks; w++) {
+                    for (const d of activeCycle.days) {
+                        if (sessions[`${activeCycleId}_w${w}_d${d.id}`]?.completed) {
+                            done++;
+                        }
+                    }
+                }
+                return {
+                    percent: total > 0 ? Math.round((done / total) * 100) : 0,
+                    done,
+                    total
+                };
+            };
+
+            const progress = getProgress();
+
+            return (
+                <div className="min-h-screen flex flex-col gap-4 max-w-md mx-auto bg-[#050505] pb-24 px-4 pt-3">
+                    
+                    {/* TOAST */}
+                    {toast && (
+                        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-zinc-900 border border-brand text-xs font-mono text-brand px-4 py-2.5 rounded-xl shadow-2xl animate-pulse">
+                            {toast}
+                        </div>
+                    )}
+
+                    {/* CABEÇALHO SUPERIOR */}
+                    <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
+                        <div className="flex items-center gap-2">
+                            <span className="p-1.5 bg-brand/10 border border-brand/30 text-brand rounded-lg">
+                                <Icons.Dumbbell />
+                            </span>
+                            <div>
+                                <h1 className="text-xs font-black tracking-widest text-zinc-300">FORGE SYSTEM</h1>
+                                <p className="text-[9px] font-mono text-zinc-500 uppercase font-bold">V3.0 FIXED</p>
+                            </div>
+                        </div>
+
+                        {/* Streak */}
+                        <div className="flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2.5 py-1 rounded-xl text-amber-500 text-[10px] font-bold font-mono">
+                            <Icons.Flame />
+                            <span>STREAK: {streakVal || 3} DIAS</span>
+                        </div>
+                    </div>
+
+                    {/* TAB 1: HOJE (SESSÃO ATIVA DE TREINO) */}
+                    {activeTab === 'hoje' && (
+                        <div className="flex flex-col gap-4 animate-fadeIn">
+                            
+                            {/* Bloco de Configuração Rápida */}
+                            <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl flex flex-col gap-3">
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                        <span className="text-[9px] font-mono text-brand uppercase tracking-wider block">Ficha Selecionada</span>
+                                        <h3 className="text-xs font-black text-white">{activeCycle?.name}</h3>
+                                    </div>
+                                    <button 
+                                        onClick={() => setActiveTab('ciclos')}
+                                        className="text-[9px] font-bold text-brand bg-zinc-900 border border-zinc-800 px-2 py-1 rounded-lg"
+                                    >
+                                        Fichas
+                                    </button>
+                                </div>
+
+                                <div className="bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-850">
+                                    <div className="flex justify-between text-[10px] font-mono mb-1 text-zinc-400">
+                                        <span>Progresso Geral</span>
+                                        <span className="text-brand font-bold">{progress.done}/{progress.total} treinos ({progress.percent}%)</span>
+                                    </div>
+                                    <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
+                                        <div className="bg-brand h-full rounded-full transition-all duration-300" style={{ width: `${progress.percent}%` }} />
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2 text-xs">
+                                    <div>
+                                        <span className="text-[9px] text-zinc-500 block mb-0.5">Semana de Treino</span>
+                                        <div className="flex items-center gap-1.5">
+                                            <button 
+                                                onClick={() => setCurrentWeek(w => Math.max(1, w - 1))}
+                                                disabled={currentWeek === 1}
+                                                className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400 disabled:opacity-25"
+                                            >
+                                                &lsaquo;
+                                            </button>
+                                            <span className="flex-1 text-center font-bold text-zinc-200 font-mono py-1 bg-zinc-900 rounded">
+                                                S{currentWeek}
+                                            </span>
+                                            <button 
+                                                onClick={() => setCurrentWeek(w => Math.min(activeCycle?.totalWeeks || 8, w + 1))}
+                                                disabled={currentWeek === activeCycle?.totalWeeks}
+                                                className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400 disabled:opacity-25"
+                                            >
+                                                &rsaquo;
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <span className="text-[9px] text-zinc-500 block mb-0.5">Treino</span>
+                                        <select
+                                            value={currentDayId}
+                                            onChange={(e) => setCurrentDayId(e.target.value)}
+                                            className="w-full bg-zinc-900 text-zinc-300 font-bold border border-zinc-850 rounded text-xs py-1.5 px-2 focus:outline-none"
+                                        >
+                                            {activeCycle?.days.map(d => (
+                                                <option key={d.id} value={d.id}>{d.name}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Exercícios da Ficha */}
+                            {currentDay ? (
+                                <div className="flex flex-col gap-3">
+                                    {currentDay.exercises.map((ex, exIdx) => {
+                                        const setsData = currentSession.setsData[ex.id] || [];
+                                        const prevPerf = getPreviousPerformance(ex.name);
+
+                                        return (
+                                            <div key={ex.id} className="bg-zinc-950 border border-zinc-900 rounded-2xl overflow-hidden">
+                                                
+                                                {/* Nome e Meta do Exercício */}
+                                                <div className="p-3 bg-zinc-900/20 border-b border-zinc-900 flex flex-col gap-1.5">
+                                                    <div className="flex justify-between items-center">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="h-5 w-5 bg-zinc-900 text-brand text-xs font-mono font-bold flex items-center justify-center border border-zinc-800 rounded">
+                                                                {exIdx + 1}
+                                                            </span>
+                                                            <span className="text-xs font-extrabold text-white">{ex.name}</span>
+                                                        </div>
+                                                        <span className="text-[9px] font-mono text-zinc-500">{ex.sets}séries • {ex.repsTarget}reps</span>
+                                                    </div>
+
+                                                    {/* Comparação com semana anterior */}
+                                                    {prevPerf ? (
+                                                        <div className="bg-[#22a05e]/5 border border-[#22a05e]/15 rounded-lg p-2 text-[10px] text-brand/95 font-mono flex flex-col gap-0.5 animate-fadeIn">
+                                                            <span className="text-[9px] text-zinc-500">Treino anterior (Semana {prevPerf.week}):</span>
+                                                            <div className="flex gap-1.5 flex-wrap">
+                                                                {prevPerf.sets.map((s, sIdx) => (
+                                                                    <span key={sIdx} className="bg-zinc-950 px-1 py-0.2 rounded text-[9px] border border-zinc-900">
+                                                                        S{sIdx+1}: <strong>{s.weight}kg</strong>x{s.reps}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-[9px] font-mono text-zinc-600 pl-7 italic">Sem histórico para comparação rápida</span>
+                                                    )}
+                                                </div>
+
+                                                {/* Inputs de Série */}
+                                                <div className="p-3 flex flex-col gap-2">
+                                                    {Array.from({ length: ex.sets }).map((_, setIdx) => {
+                                                        const setVal = setsData[setIdx] || { weight: '', reps: '' };
+                                                        const done = setVal.weight && setVal.reps;
+
+                                                        return (
+                                                            <div key={setIdx} className={`grid grid-cols-12 gap-2 items-center p-1 rounded-xl transition ${done ? 'bg-[#22a05e]/5' : ''}`}>
+                                                                <span className="col-span-2 text-[10px] font-mono font-bold text-zinc-500">S{setIdx+1}</span>
+                                                                
+                                                                {/* Ajuste Carga */}
+                                                                <div className="col-span-5 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg px-1 text-center">
+                                                                    <button 
+                                                                        disabled={currentSession.completed}
+                                                                        onClick={() => adjustWorkoutValue(ex.id, setIdx, 'weight', false, 2, 50)}
+                                                                        className="text-zinc-500 text-xs px-1 font-bold active:scale-90"
+                                                                    >
+                                                                        -
+                                                                    </button>
+                                                                    <input 
+                                                                        type="number"
+                                                                        pattern="[0-9]*"
+                                                                        placeholder="kg"
+                                                                        disabled={currentSession.completed}
+                                                                        value={setVal.weight}
+                                                                        onChange={(e) => handleManualSetChange(ex.id, setIdx, 'weight', e.target.value)}
+                                                                        className="w-full bg-transparent text-center font-mono font-bold text-xs text-white focus:outline-none"
+                                                                    />
+                                                                    <button 
+                                                                        disabled={currentSession.completed}
+                                                                        onClick={() => adjustWorkoutValue(ex.id, setIdx, 'weight', true, 2, 50)}
+                                                                        className="text-zinc-500 text-xs px-1 font-bold active:scale-90"
+                                                                    >
+                                                                        +
+                                                                    </button>
+                                                                </div>
+
+                                                                {/* Ajuste Repetições */}
+                                                                <div className="col-span-5 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg px-1 text-center">
+                                                                    <button 
+                                                                        disabled={currentSession.completed}
+                                                                        onClick={() => adjustWorkoutValue(ex.id, setIdx, 'reps', false, 1, 10)}
+                                                                        className="text-zinc-500 text-xs px-1 font-bold active:scale-90"
+                                                                    >
+                                                                        -
+                                                                    </button>
+                                                                    <input 
+                                                                        type="number"
+                                                                        pattern="[0-9]*"
+                                                                        placeholder={ex.repsTarget}
+                                                                        disabled={currentSession.completed}
+                                                                        value={setVal.reps}
+                                                                        onChange={(e) => handleManualSetChange(ex.id, setIdx, 'reps', e.target.value)}
+                                                                        className="w-full bg-transparent text-center font-mono font-bold text-xs text-white focus:outline-none"
+                                                                    />
+                                                                    <button 
+                                                                        disabled={currentSession.completed}
+                                                                        onClick={() => adjustWorkoutValue(ex.id, setIdx, 'reps', true, 1, 10)}
+                                                                        className="text-zinc-500 text-xs px-1 font-bold active:scale-90"
+                                                                    >
+                                                                        +
+                                                                    </button>
+                                                                </div>
+
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+
+                                            </div>
+                                        );
+                                    })}
+
+                                    {/* Upload de foto de progressão */}
+                                    {!currentSession.completed && (
+                                        <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-3">
+                                            <span className="text-[10px] font-mono text-zinc-500 uppercase block">Anexar Foto de Progressão</span>
+                                            
+                                            <div className="flex items-center gap-3">
+                                                <label className="bg-zinc-900 border border-zinc-850 hover:border-brand text-zinc-400 rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer transition text-xs font-mono">
+                                                    <Icons.Camera />
+                                                    <span>Carregar Imagem</span>
+                                                    <input 
+                                                        type="file" 
+                                                        accept="image/*" 
+                                                        onChange={(e) => handleImageUpload(e, setWorkoutPhoto)}
+                                                        className="hidden" 
+                                                    />
+                                                </label>
+
+                                                {workoutPhoto && (
+                                                    <div className="relative h-12 w-12 rounded-lg overflow-hidden border border-brand/50 animate-fadeIn">
+                                                        <img src={workoutPhoto} className="h-full w-full object-cover" />
+                                                        <button 
+                                                            onClick={() => setWorkoutPhoto('')}
+                                                            className="absolute top-0 right-0 bg-red-600 text-white rounded-bl p-0.5 text-[8px]"
+                                                        >
+                                                            ×
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Notas livres */}
+                                    <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl flex flex-col gap-1.5">
+                                        <span className="text-[9px] font-mono text-zinc-500 uppercase">Observações da Sessão</span>
+                                        <textarea
+                                            rows="2"
+                                            placeholder="Ex: Supino reto subiu muito leve. Próxima semana tentar subir 2kg."
+                                            disabled={currentSession.completed}
+                                            value={currentSession.notes || ''}
+                                            onChange={(e) => {
+                                                const updated = { ...sessions };
+                                                if (!updated[sessionKey]) updated[sessionKey] = { completed: false, date: '', notes: '', setsData: {} };
+                                                updated[sessionKey].notes = e.target.value;
+                                                setSessions(updated);
+                                            }}
+                                            className="w-full bg-zinc-900 text-xs border border-zinc-850 rounded-xl p-2.5 focus:outline-none focus:border-brand text-white"
+                                        />
+                                    </div>
+
+                                    {/* Conclusão */}
+                                    <button
+                                        onClick={completeTrainingSession}
+                                        className={`w-full py-3.5 rounded-xl text-xs font-black tracking-widest uppercase flex items-center justify-center gap-2 transition ${
+                                            currentSession.completed 
+                                                ? 'bg-zinc-900 text-zinc-500 border border-zinc-800 shadow-none' 
+                                                : 'bg-brand text-black font-extrabold shadow-lg shadow-brand/10 hover:bg-brand-dark'
+                                        }`}
+                                    >
+                                        {currentSession.completed ? 'Reabrir Treino' : 'Finalizar Treino & Publicar no Feed'}
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="text-center py-10 text-zinc-500 text-xs">A carregar fichas de treino...</div>
+                            )}
+
+                        </div>
+                    )}
+
+                    {/* TAB 2: FEED DE FOTOS */}
+                    {activeTab === 'feed' && (
+                        <div className="flex flex-col gap-4 animate-fadeIn">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <h2 className="text-sm font-black text-white uppercase font-mono tracking-wider">Feed do Club</h2>
+                                    <p className="text-[10px] text-zinc-500">Partilha de superação e progressão</p>
+                                </div>
+                                <span className="p-1 bg-brand/10 border border-brand/20 text-brand rounded-lg">
+                                    <Icons.Rss />
+                                </span>
+                            </div>
+
+                            <div className="flex flex-col gap-4">
+                                {feedPosts.map((post) => (
+                                    <PostCard 
+                                        key={post.id} 
+                                        post={post} 
+                                        onLike={toggleLikePost} 
+                                        onAddComment={addCommentToPost} 
+                                        onClickAuthor={setSelectedUserProfile} 
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 3: GERENCIAR CICLOS / FICHAS */}
+                    {activeTab === 'ciclos' && (
+                        <div className="flex flex-col gap-4 animate-fadeIn">
+                            <div className="flex justify-between items-center">
+                                <div>
+                                    <h2 className="text-sm font-black text-white uppercase font-mono">Fichas de Treino</h2>
+                                    <p className="text-[10px] text-zinc-500">Mude de ficha ou crie novas divisões</p>
+                                </div>
+                                <button 
+                                    onClick={() => {
+                                        const name = prompt('Nome da nova ficha customizada:', 'Ficha Hipertrofia C');
+                                        if(name) {
+                                            const newId = `c-${Date.now()}`;
+                                            const temp = {
+                                                id: newId,
+                                                name: name,
+                                                totalWeeks: 8,
+                                                days: [
+                                                    { id: `d-${Date.now()}`, name: 'Treino A', exercises: [{ id: `e-${Date.now()}`, name: 'Supino Reto', sets: 4, repsTarget: '8-12' }] }
+                                                ]
+                                            };
+                                            setCycles([...cycles, temp]);
+                                            setActiveCycleId(newId);
+                                            showToastMsg('Ficha de treino criada!');
+                                        }
+                                    }}
+                                    className="bg-brand/10 border border-brand/30 text-brand text-xs font-mono px-3 py-1.5 rounded-xl"
+                                >
+                                    + CRIAR FICHA
+                                </button>
+                            </div>
+
+                            <div className="flex flex-col gap-3">
+                                {cycles.map(c => {
+                                    const active = c.id === activeCycleId;
+                                    return (
+                                        <div key={c.id} className={`bg-zinc-950 border p-4 rounded-2xl flex flex-col gap-3 ${active ? 'border-brand' : 'border-zinc-900'}`}>
+                                            <div className="flex justify-between items-start">
+                                                <div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <h4 className="text-xs font-bold text-white">{c.name}</h4>
+                                                        {active && <span className="bg-brand text-black font-black text-[8px] px-1.5 py-0.2 rounded font-mono">ATIVO</span>}
+                                                    </div>
+                                                    <span className="text-[9px] font-mono text-zinc-500">{c.totalWeeks} Semanas • {c.days.length} Treinos</span>
+                                                </div>
+
+                                                <button 
+                                                    onClick={() => {
+                                                        if (confirm('Deletar ficha?')) {
+                                                            setCycles(cycles.filter(item => item.id !== c.id));
+                                                        }
+                                                    }}
+                                                    className="text-zinc-600 hover:text-red-500"
+                                                >
+                                                    <Icons.Trash />
+                                                </button>
+                                            </div>
+
+                                            <div className="flex flex-wrap gap-1.5 bg-zinc-900/30 p-2 rounded-xl border border-zinc-900">
+                                                {c.days.map(d => (
+                                                    <span key={d.id} className="bg-zinc-950 px-2 py-0.5 rounded text-[10px] text-zinc-400 border border-zinc-850">
+                                                        {d.name} ({d.exercises.length} ex)
+                                                    </span>
+                                                ))}
+                                            </div>
+
+                                            {!active && (
+                                                <button 
+                                                    onClick={() => {
+                                                        setActiveCycleId(c.id);
+                                                        showToastMsg('Ficha ativada com sucesso!');
+                                                        setActiveTab('hoje');
+                                                    }}
+                                                    className="w-full bg-zinc-900 text-xs font-bold py-2 rounded-xl text-zinc-300 border border-zinc-800"
+                                                >
+                                                    Ativar este Treino
+                                                </button>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 4: LOGS & GRÁFICOS DE EVOLUÇÃO */}
+                    {activeTab === 'evolucao' && (
+                        <div className="flex flex-col gap-4 animate-fadeIn">
+                            <div>
+                                <h2 className="text-sm font-black text-white uppercase font-mono tracking-wider">Evolução & Log</h2>
+                                <p className="text-[10px] text-zinc-500">Métricas, frequência e gráficos de cargas</p>
+                            </div>
+
+                            {/* Calendário */}
+                            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-3">
+                                <div className="flex items-center gap-1.5 text-xs font-bold text-white uppercase">
+                                    <Icons.Calendar />
+                                    <span>Calendário de Treinos</span>
+                                </div>
+                                <p className="text-[10px] text-zinc-500 leading-relaxed">
+                                    Dias em que concluiu uma sessão no Forge Tracker.
+                                </p>
+
+                                <div className="grid grid-cols-7 gap-1.5 text-center pt-2">
+                                    {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((day, idx) => (
+                                        <span key={idx} className="text-[10px] font-mono text-zinc-600 font-bold">{day}</span>
+                                    ))}
+                                    
+                                    {Array.from({ length: 30 }).map((_, i) => {
+                                        const dayNum = i + 1;
+                                        const hasTrained = Object.values(sessions).some(s => s.completed && s.date && s.date.includes(`${dayNum < 10 ? '0' + dayNum : dayNum}/`));
+
+                                        return (
+                                            <div 
+                                                key={i} 
+                                                className={`aspect-square flex items-center justify-center rounded-lg text-xs font-bold font-mono transition ${
+                                                    hasTrained 
+                                                        ? 'bg-brand/25 border border-brand text-brand shadow-sm shadow-brand/20' 
+                                                        : 'bg-zinc-900/40 text-zinc-600 border border-transparent'
+                                                }`}
+                                            >
+                                                {dayNum}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Gráficos em SVG */}
+                            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-3">
+                                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Evolução Supino Reto (Carga Máxima)</span>
+
+                                {chartData.benchPressHistory.length > 1 ? (
+                                    <div className="w-full pt-4">
+                                        <svg viewBox="0 0 400 200" className="w-full overflow-visible">
+                                            <rect width="100%" height="100%" fill="#0a0a0a" rx="12" />
+                                            {/* Linhas horizontais */}
+                                            <line x1="50" y1="40" x2="350" y2="40" stroke="#1f1f1f" strokeWidth="1" />
+                                            <line x1="50" y1="90" x2="350" y2="90" stroke="#1f1f1f" strokeWidth="1" />
+                                            <line x1="50" y1="140" x2="350" y2="140" stroke="#1f1f1f" strokeWidth="1" />
+                                            <line x1="50" y1="170" x2="350" y2="170" stroke="#22a05e" strokeWidth="1.5" strokeDasharray="3" />
+
+                                            <text x="15" y="44" fill="#52525b" fontSize="9" fontFamily="monospace">120 kg</text>
+                                            <text x="15" y="94" fill="#52525b" fontSize="9" fontFamily="monospace">80 kg</text>
+                                            <text x="15" y="144" fill="#52525b" fontSize="9" fontFamily="monospace">40 kg</text>
+
+                                            {/* Gráfico de tendência */}
+                                            <polyline
+                                                fill="none"
+                                                stroke="#22a05e"
+                                                strokeWidth="4"
+                                                strokeLinecap="round"
+                                                strokeLinejoin="round"
+                                                points={chartData.benchPressHistory.map((item, index) => {
+                                                    const x = 60 + (index * (270 / (chartData.benchPressHistory.length - 1 || 1)));
+                                                    const y = 170 - (item.weight * (120 / 100)); 
+                                                    return `${x},${y}`;
+                                                }).join(' ')}
+                                            />
+
+                                            {/* Nós das Cargas */}
+                                            {chartData.benchPressHistory.map((item, index) => {
+                                                const x = 60 + (index * (270 / (chartData.benchPressHistory.length - 1 || 1)));
+                                                const y = 170 - (item.weight * (120 / 100));
+                                                return (
+                                                    <g key={index}>
+                                                        <circle cx={x} cy={y} r="5" fill="#050505" stroke="#22a05e" strokeWidth="3" />
+                                                        <text x={x} y={y - 10} fill="#ffffff" fontSize="9" fontFamily="monospace" textAnchor="middle" fontWeight="bold">
+                                                            {item.weight}kg
+                                                        </text>
+                                                        <text x={x} y="188" fill="#52525b" fontSize="8" fontFamily="monospace" textAnchor="middle">
+                                                            S{item.week}
+                                                        </text>
+                                                    </g>
+                                                );
+                                            })}
+                                        </svg>
+                                    </div>
+                                ) : (
+                                    <div className="bg-zinc-900/30 p-8 rounded-xl border border-dashed border-zinc-800 text-center">
+                                        <span className="text-zinc-600 font-mono text-xs">Dados insuficientes...</span>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 5: PERFIL */}
+                    {activeTab === 'perfil' && (
+                        <div className="flex flex-col gap-4 animate-fadeIn font-sans">
+                            
+                            {/* Bloco de Informações */}
+                            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-3 items-center text-center">
+                                <div className="relative">
+                                    <div className="h-20 w-20 rounded-full bg-zinc-900 overflow-hidden border-2 border-brand flex items-center justify-center">
+                                        {profile.avatar ? (
+                                            <img src={profile.avatar} className="h-full w-full object-cover" />
+                                        ) : (
+                                            <div className="h-full w-full flex items-center justify-center bg-zinc-800 text-brand text-2xl font-black">
+                                                {profile.name.substring(0, 1).toUpperCase()}
+                                            </div>
+                                        )}
+                                    </div>
+                                    <label className="absolute bottom-0 right-0 p-1.5 bg-brand text-black rounded-full cursor-pointer border-2 border-[#050505] active:scale-90 transition">
+                                        <Icons.Camera />
+                                        <input 
+                                            type="file" 
+                                            accept="image/*" 
+                                            onChange={(e) => handleImageUpload(e, (base) => setProfile({ ...profile, avatar: base }))}
+                                            className="hidden" 
+                                        />
+                                    </label>
+                                </div>
+
+                                <div className="flex flex-col gap-0.5">
+                                    <h3 className="text-sm font-black text-white">{profile.name}</h3>
+                                    <span className="text-[10px] font-mono text-zinc-500">@{profile.username}</span>
+                                </div>
+
+                                <p className="text-xs text-zinc-400 px-4 leading-relaxed italic">{profile.bio}</p>
+
+                                {/* Botão de Partilha de Link */}
+                                <button
+                                    onClick={handleShareMyProfile}
+                                    className="flex items-center gap-1.5 text-xs text-black bg-brand hover:bg-brand-dark px-4 py-2 rounded-xl font-bold font-sans transition-all mt-1"
+                                >
+                                    <Icons.Share2 />
+                                    <span>Partilhar Perfil</span>
+                                </button>
+
+                                {profile.instagram && (
+                                    <a 
+                                        href={`https://instagram.com/${profile.instagram}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center gap-1.5 text-[10px] font-mono text-brand bg-brand/5 border border-brand/20 rounded-xl px-3 py-1.5 mt-1 hover:bg-brand hover:text-black transition"
+                                    >
+                                        <Icons.Instagram />
+                                        <span>INSTAGRAM: @{profile.instagram}</span>
+                                    </a>
+                                )}
+                            </div>
+
+                            {/* Lista de Seguindo */}
+                            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-2">
+                                <span className="text-[10px] font-mono text-zinc-500 uppercase block">A Seguir ({following.length})</span>
+                                <div className="flex flex-col gap-2">
+                                    {following.map((user) => (
+                                        <div 
+                                            key={user.username} 
+                                            className="flex items-center justify-between bg-zinc-900/40 p-2.5 rounded-xl border border-zinc-850"
+                                        >
+                                            <div 
+                                                onClick={() => setSelectedUserProfile(user)}
+                                                className="flex items-center gap-2 cursor-pointer hover:opacity-85"
+                                            >
+                                                <div className="h-7 w-7 rounded-full bg-zinc-800 overflow-hidden flex items-center justify-center text-[10px] font-bold">
+                                                    {user.avatar ? <img src={user.avatar} className="h-full w-full object-cover" /> : user.name.substring(0,1).toUpperCase()}
+                                                </div>
+                                                <div>
+                                                    <h5 className="text-xs font-bold text-white">{user.name}</h5>
+                                                    <span className="text-[9px] font-mono text-zinc-500">@{user.username}</span>
+                                                </div>
+                                            </div>
+                                            <button 
+                                                onClick={() => handleToggleFollow(user)}
+                                                className="text-[9px] font-mono bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-red-400 px-2 py-1 rounded-lg"
+                                            >
+                                                Remover
+                                            </button>
+                                        </div>
+                                    ))}
+                                    {following.length === 0 && (
+                                        <span className="text-zinc-600 text-xs italic font-mono">Não segue nenhum atleta.</span>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Edição */}
+                            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 flex flex-col gap-3 text-xs font-mono">
+                                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Editar Dados Pessoais</span>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label className="text-[9px] text-zinc-500 block mb-0.5">Nome</label>
+                                        <input 
+                                            type="text" 
+                                            value={profile.name}
+                                            onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                                            className="w-full bg-zinc-900 border border-zinc-850 rounded p-2 focus:outline-none focus:border-brand text-white font-sans"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] text-zinc-500 block mb-0.5">Username (@)</label>
+                                        <input 
+                                            type="text" 
+                                            value={profile.username}
+                                            onChange={(e) => setProfile({ ...profile, username: e.target.value })}
+                                            className="w-full bg-zinc-900 border border-zinc-850 rounded p-2 focus:outline-none focus:border-brand text-white"
+                                        />
+                                    </div>
+
+                                    <div className="col-span-2">
+                                        <label className="text-[9px] text-zinc-500 block mb-0.5">Bio do Atleta</label>
+                                        <input 
+                                            type="text" 
+                                            value={profile.bio}
+                                            onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
+                                            className="w-full bg-zinc-900 border border-zinc-850 rounded p-2 focus:outline-none focus:border-brand text-white font-sans"
+                                        />
+                                    </div>
+
+                                    <div className="col-span-2">
+                                        <label className="text-[9px] text-zinc-500 block mb-0.5">Instagram</label>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Ex: atleta_xyz"
+                                            value={profile.instagram}
+                                            onChange={(e) => setProfile({ ...profile, instagram: e.target.value })}
+                                            className="w-full bg-zinc-900 border border-zinc-850 rounded p-2 focus:outline-none focus:border-brand text-white font-mono"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    )}
+
+                    {/* MODAL DETALHADO DO PERFIL VISITADO / SEGUIDO */}
+                    {selectedUser && (
+                        <div className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-fadeIn">
+                            <div className="bg-zinc-950 border border-zinc-850 rounded-2xl w-full max-w-sm overflow-hidden flex flex-col p-5 gap-4 shadow-2xl">
+                                
+                                {/* Topo Modal */}
+                                <div className="flex justify-between items-center pb-2 border-b border-zinc-900">
+                                    <span className="text-[10px] font-mono text-brand font-bold uppercase tracking-wider">Perfil no Forge Tracker</span>
+                                    <button 
+                                        onClick={() => setSelectedUserProfile(null)}
+                                        className="text-zinc-500 hover:text-white"
+                                    >
+                                        <Icons.Close />
+                                    </button>
+                                </div>
+
+                                {/* Conteúdo Perfil */}
+                                <div className="flex flex-col items-center text-center gap-3">
+                                    <div className="h-16 w-16 rounded-full bg-zinc-900 border-2 border-brand overflow-hidden flex items-center justify-center text-xl font-bold">
+                                        {selectedUser.avatar ? (
+                                            <img src={selectedUser.avatar} className="h-full w-full object-cover" />
+                                        ) : (
+                                            selectedUser.name.substring(0,1).toUpperCase()
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-col gap-0.5">
+                                        <h4 className="text-sm font-black text-white">{selectedUser.name}</h4>
+                                        <span className="text-[10px] font-mono text-zinc-500">@{selectedUser.username}</span>
+                                    </div>
+
+                                    <p className="text-xs text-zinc-400 px-2 italic leading-relaxed">
+                                        {selectedUser.bio || 'Sem descrição.'}
+                                    </p>
+
+                                    {/* Stats Extra */}
+                                    <div className="grid grid-cols-2 gap-2 w-full pt-1">
+                                        <div className="bg-zinc-900/60 p-2 rounded-xl border border-zinc-900 text-center">
+                                            <span className="text-[9px] font-mono text-zinc-500 uppercase block">Streak Atual</span>
+                                            <span className="text-xs font-black text-amber-500 font-mono flex items-center justify-center gap-0.5">
+                                                <Icons.Flame /> {selectedUser.streak || 3} Dias
+                                            </span>
+                                        </div>
+
+                                        <div className="bg-zinc-900/60 p-2 rounded-xl border border-zinc-900 text-center">
+                                            <span className="text-[9px] font-mono text-zinc-500 uppercase block">Status Club</span>
+                                            <span className="text-xs font-black text-brand font-mono">ATIVO</span>
+                                        </div>
+                                    </div>
+
+                                    {selectedUser.instagram && (
+                                        <a 
+                                            href={`https://instagram.com/${selectedUser.instagram}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="flex items-center gap-1 w-full justify-center text-[10px] font-mono text-zinc-300 bg-zinc-900/80 border border-zinc-800 rounded-lg py-2 hover:bg-zinc-805"
+                                        >
+                                            <Icons.Instagram />
+                                            <span>@{selectedUser.instagram}</span>
+                                        </a>
+                                    )}
+
+                                    {/* Ação Seguir */}
+                                    <div className="w-full pt-2 flex gap-2">
+                                        <button
+                                            onClick={() => handleToggleFollow(selectedUser)}
+                                            className={`flex-1 py-2.5 rounded-xl text-xs font-black transition-all ${
+                                                following.some(f => f.username === selectedUser.username)
+                                                    ? 'bg-zinc-900 border border-zinc-800 text-red-400'
+                                                    : 'bg-brand text-black'
+                                            }`}
+                                        >
+                                            {following.some(f => f.username === selectedUser.username) ? 'Deixar de Seguir' : 'Seguir Atleta'}
+                                        </button>
+                                        
+                                        <button
+                                            onClick={() => setSelectedUserProfile(null)}
+                                            className="px-4 py-2.5 bg-zinc-900 border border-zinc-800 rounded-xl text-xs text-zinc-400 font-bold"
+                                        >
+                                            Fechar
+                                        </button>
+                                    </div>
+
+                                </div>
+
+                            </div>
+                        </div>
+                    )}
+
+                    {/* BARRA DE NAVEGAÇÃO INFERIOR */}
+                    <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-zinc-950/95 border-t border-zinc-900 py-3.5 px-4 flex justify-between items-center z-40 backdrop-blur-md">
+                        <button onClick={() => setActiveTab('hoje')} className={`flex flex-col items-center gap-1 ${activeTab === 'hoje' ? 'text-brand' : 'text-zinc-500'}`}>
+                            <Icons.Dumbbell />
+                            <span className="text-[8px] font-black font-mono">TREINAR</span>
+                        </button>
+
+                        <button onClick={() => setActiveTab('feed')} className={`flex flex-col items-center gap-1 ${activeTab === 'feed' ? 'text-brand' : 'text-zinc-500'}`}>
+                            <Icons.Rss />
+                            <span className="text-[8px] font-black font-mono">FEED</span>
+                        </button>
+
+                        <button onClick={() => setActiveTab('ciclos')} className={`flex flex-col items-center gap-1 ${activeTab === 'ciclos' ? 'text-brand' : 'text-zinc-500'}`}>
+                            <Icons.Clipboard />
+                            <span className="text-[8px] font-black font-mono">FICHAS</span>
+                        </button>
+
+                        <button onClick={() => setActiveTab('evolucao')} className={`flex flex-col items-center gap-1 ${activeTab === 'evolucao' ? 'text-brand' : 'text-zinc-500'}`}>
+                            <Icons.TrendingUp />
+                            <span className="text-[8px] font-black font-mono">LOGS</span>
+                        </button>
+
+                        <button onClick={() => setActiveTab('perfil')} className={`flex flex-col items-center gap-1 ${activeTab === 'perfil' ? 'text-brand' : 'text-zinc-500'}`}>
+                            <Icons.User />
+                            <span className="text-[8px] font-black font-mono">PERFIL</span>
+                        </button>
+                    </nav>
+
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
