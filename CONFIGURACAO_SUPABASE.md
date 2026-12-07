@@ -24,6 +24,8 @@ Aguarde a execução completar. Você verá mensagens de sucesso indicando que a
    - `cycles` - Fichas de treino
    - `sessions` - Sessões de treino registradas
    - `posts` - Posts do feed social
+   - `post_likes` - Curtidas do feed
+   - `post_comments` - Comentários do feed
    - `following` - Lista de usuários seguidos
 
 ### 5. Configure o Storage (Opcional)
@@ -43,9 +45,19 @@ Agora você pode:
 3. Começar a registrar seus treinos
 4. Compartilhar progressão no feed
 
+### Atualização para fichas personalizadas
+
+Se o banco já estava configurado, execute novamente o arquivo completo
+`SUPABASE_SETUP.sql`. A migração:
+
+- preserva todas as fichas e sessões existentes;
+- adiciona `is_active`, `sort_order` e `updated_at` em `cycles`;
+- marca uma ficha existente por usuário como ativa;
+- cria a função segura `activate_cycle` para trocar a ficha ativa.
+
 ## Variáveis de Ambiente
 
-As seguintes variáveis já foram configuradas automaticamente quando você conectou ao Supabase:
+Configure estas variáveis no ambiente de publicação (o cliente usa os valores do arquivo apenas como fallback):
 
 - `VITE_SUPABASE_URL` - URL do seu projeto
 - `VITE_SUPABASE_ANON_KEY` - Chave anônima pública

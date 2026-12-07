@@ -6,7 +6,7 @@ Aplicação completa de rastreamento de treinos em TypeScript/React com autentic
 
 - ✅ **Autenticação completa** - Login e registro com Supabase Auth
 - ✅ **Rastreamento de treinos** - Registre séries, repetições e carga
-- ✅ **Fichas pré-configuradas** - Hipertrofia (Cutting) e Powerbuilding (Bulking)
+- ✅ **Fichas personalizadas** - Crie, edite, ordene e ative seus próprios planejamentos
 - ✅ **Progressão semanal** - Acompanhe sua evolução semana a semana
 - ✅ **Feed social** - Compartilhe seus treinos e progressão
 - ✅ **Upload de fotos** - Registre sua transformação visual
@@ -55,7 +55,16 @@ Para upload de fotos:
 3. Preencha nome, username, email e senha
 4. Faça login
 
-### 2. Registrar Treinos
+### 2. Criar uma ficha
+
+1. Abra a aba **FICHAS**
+2. Clique em **Nova ficha**
+3. Informe nome, descrição e duração
+4. Adicione livremente as divisões e os exercícios
+5. Configure séries, repetições alvo, descanso e observações
+6. Salve e ative a ficha que deseja usar
+
+### 3. Registrar Treinos
 
 1. Na aba **TREINAR**:
    - Selecione a semana atual
@@ -66,13 +75,13 @@ Para upload de fotos:
    - Anexe uma foto de progressão (opcional)
    - Clique em **Finalizar & Publicar**
 
-### 3. Acompanhar Evolução
+### 4. Acompanhar Evolução
 
 - **Barra de progresso** mostra treinos completados
 - **Comparação automática** com treinos anteriores
 - **Feed social** com todos os seus posts
 
-### 4. Feed Social
+### 5. Feed Social
 
 - Veja posts de todos os usuários
 - Curta e comente progressos
@@ -103,6 +112,10 @@ Para upload de fotos:
 - Bio personalizável
 
 ## 🎨 Fichas de Treino Incluídas
+
+As fichas abaixo continuam disponíveis para contas que já as possuíam. Novas contas
+não recebem divisões obrigatórias: cada usuário monta suas próprias fichas na aba
+**FICHAS**.
 
 ### Hipertrofia (Cutting) - 8 semanas
 Divisão Upper/Lower focada em manter massa muscular:

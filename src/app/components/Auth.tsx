@@ -13,10 +13,12 @@ export function Auth({ onAuthSuccess }: AuthProps) {
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setMessage('');
     setLoading(true);
 
     try {
@@ -48,25 +50,11 @@ export function Auth({ onAuthSuccess }: AuthProps) {
 
         if (signUpError) throw signUpError;
 
-        if (data.user) {
-          // Criar perfil do usuário na tabela users
-          const { error: profileError } = await supabase
-            .from('users')
-            .insert([
-              {
-                id: data.user.id,
-                email: data.user.email,
-                name,
-                username,
-                bio: 'Foco constante e progressão contínua. ⚔️',
-              },
-            ]);
-
-          if (profileError) {
-            console.error('Error creating profile:', profileError);
-          }
-
+        if (data.session) {
           onAuthSuccess();
+        } else if (data.user) {
+          setMessage('Conta criada. Confirme o e-mail enviado antes de entrar.');
+          setIsLogin(true);
         }
       }
     } catch (err: any) {
@@ -187,6 +175,11 @@ export function Auth({ onAuthSuccess }: AuthProps) {
             {error && (
               <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
                 {error}
+              </div>
+            )}
+            {message && (
+              <div className="bg-[#22a05e]/10 border border-[#22a05e]/20 rounded-xl px-4 py-3 text-sm text-[#58c98b]">
+                {message}
               </div>
             )}
 
