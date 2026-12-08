@@ -5,6 +5,8 @@ import { Icons } from "./components/Icons"
 import { User, Cycle, Session, Post } from "./types"
 import { toast, Toaster } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
+import { WorkoutTracker } from "./components/WorkoutTracker"
+import { WorkoutHistory } from "./components/WorkoutHistory"
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null)
@@ -17,9 +19,8 @@ export default function App() {
   const [currentWeek, setCurrentWeek] = useState(1)
   const [currentDayId, setCurrentDayId] = useState("")
   const [sessions, setSessions] = useState<Record<string, Session>>({})
+  const [workoutHistory, setWorkoutHistory] = useState<Session[]>([])
   const [posts, setPosts] = useState<Post[]>([])
-  const [workoutPhoto, setWorkoutPhoto] = useState("")
-  const [workoutPhotoFile, setWorkoutPhotoFile] = useState<File | null>(null)
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
   const [savingPlan, setSavingPlan] = useState(false)
 
@@ -116,16 +117,35 @@ export default function App() {
 
       const { data: userSessions, error: sessionsError } = await supabase
         .from("sessions")
-        .select("*")
+        .select("*, session_exercises(*, session_sets(*))")
         .eq("user_id", userId)
+        .order("started_at", { ascending: false })
       if (sessionsError) throw sessionsError
 
       const sessionsMap: Record<string, Session> = {}
-      userSessions?.forEach((session) => {
+      const normalizedSessions = (userSessions || []).map((session) => ({
+        ...session,
+        session_exercises: (session.session_exercises || [])
+          .sort((a: { position: number }, b: { position: number }) => a.position - b.position)
+          .map((exercise: { session_sets?: { set_number?: number }[] }) => ({
+            ...exercise,
+            session_sets: (exercise.session_sets || []).sort(
+              (a, b) => (a.set_number || 0) - (b.set_number || 0),
+            ),
+          })),
+      })) as Session[]
+      normalizedSessions.forEach((session) => {
         const key = `${session.cycle_id}_w${session.week}_d${session.day_id}`
-        sessionsMap[key] = (session as Session)
+        if (
+          !sessionsMap[key] ||
+          (sessionsMap[key].status !== "in_progress" &&
+            session.status === "in_progress")
+        ) {
+          sessionsMap[key] = session
+        }
       })
       setSessions(sessionsMap)
+      setWorkoutHistory(normalizedSessions)
 
       const { data: feedPosts, error: postsError } = await supabase
         .from("posts")
@@ -194,6 +214,7 @@ export default function App() {
     setUser(null)
     setCycles([])
     setSessions({})
+    setWorkoutHistory([])
     setPosts([])
   }
 
@@ -326,160 +347,39 @@ export default function App() {
   const currentDay =
     activeCycle?.days.find((d) => d.id === currentDayId) || activeCycle?.days[0]
   const sessionKey = `${activeCycleId}_w${currentWeek}_d${currentDay?.id}`
-  const currentSession =
-    sessions[sessionKey] ||
-    {
-      completed: false,
-      date: "",
-      notes: "",
-      sets_data: {},
-    } as Session
 
-  // Funções de treino
-  const handleSetChange = (
-    exId: string,
-    setIdx: number,
-    field: "weight" | "reps",
-    value: string,
-  ) => {
-    const newSessions = { ...sessions }
-    if (!newSessions[sessionKey]) {
-      newSessions[sessionKey] = {
-        cycle_id: activeCycleId,
-        day_id: currentDay?.id || "",
-        week: currentWeek,
-        completed: false,
-        date: "",
-        notes: "",
-        sets_data: {},
-        user_id: user?.id || "",
-      }
-    }
-
-    if (!newSessions[sessionKey].sets_data[exId]) {
-      newSessions[sessionKey].sets_data[exId] = []
-    }
-
-    const sets = [...newSessions[sessionKey].sets_data[exId]]
-    while (sets.length <= setIdx) {
-      sets.push({ weight: "", reps: "" })
-    }
-
-    sets[setIdx] = { ...sets[setIdx], [field]: value }
-    newSessions[sessionKey].sets_data[exId] = sets
-    setSessions(newSessions)
-  }
-
-  const adjustSetValue = (
-    exId: string,
-    setIdx: number,
-    field: "weight" | "reps",
-    increment: boolean,
-  ) => {
-    const current = currentSession.sets_data[exId]?.[setIdx]?.[field]
-    const numValue = parseFloat(current) || (field === "weight" ? 50 : 10)
-    const step = field === "weight" ? 2 : 1
-    const newValue = increment ? numValue + step : Math.max(0, numValue - step)
-    handleSetChange(exId, setIdx, field, newValue.toString())
-  }
-
-  const completeWorkout = async () => {
+  const handleWorkoutCompleted = async (session: Session, photoFile: File | null) => {
     if (!user) return
-
-    const newStatus = !currentSession.completed
-    const newSession = {
-      ...currentSession,
-      completed: newStatus,
-      date: newStatus ? new Date().toLocaleDateString("pt-PT") : "",
-      cycle_id: activeCycleId,
-      day_id: currentDay?.id || "",
-      week: currentWeek,
-      user_id: user.id,
-    }
-
-    // Salvar no Supabase
     try {
-      if (currentSession.id) {
-        const { error } = await supabase
-          .from("sessions")
-          .update(newSession)
-          .eq("id", currentSession.id)
-        if (error) throw error
-      } else {
-        const { data, error } = await supabase
-          .from("sessions")
-          .insert([newSession])
-          .select()
-          .single()
-        if (error) throw error
-        if (data) newSession.id = data.id
-      }
-
-      setSessions({ ...sessions, [sessionKey]: newSession })
-
-      if (newStatus) {
-        let photoUrl = ""
-        if (workoutPhotoFile) {
-          const extension =
-            workoutPhotoFile.name.split(".").pop()?.toLowerCase() || "jpg"
+      let photoUrl = ""
+      if (photoFile) {
+        if (photoFile.size > 5 * 1024 * 1024) {
+          toast.error("O treino foi salvo, mas a foto excede 5 MB")
+        } else {
+          const extension = photoFile.name.split(".").pop()?.toLowerCase() || "jpg"
           const path = `${user.id}/${crypto.randomUUID()}.${extension}`
           const { error: uploadError } = await supabase.storage
             .from("forge-photos")
-            .upload(path, workoutPhotoFile, {
-              contentType: workoutPhotoFile.type,
-            })
+            .upload(path, photoFile, { contentType: photoFile.type })
           if (uploadError) throw uploadError
-          photoUrl = supabase.storage.from("forge-photos").getPublicUrl(path)
-            .data.publicUrl
+          photoUrl = supabase.storage.from("forge-photos").getPublicUrl(path).data.publicUrl
         }
-
-        // Criar post no feed
-        const newPost = {
-          user_id: user.id,
-          user_avatar: user.avatar || "",
-          user_name: user.name,
-          user_tag: `@${user.username}`,
-          date: "Agora",
-          workout_name: `${currentDay?.name} (Semana ${currentWeek})`,
-          caption: currentSession.notes || "Mais uma sessão finalizada! 🔥",
-          photo: photoUrl,
-          likes: 0,
-          has_liked: false,
-          comments: [],
-        }
-
-        const { error: postError } = await supabase
-          .from("posts")
-          .insert([newPost])
-        if (postError) throw postError
-        await loadUserData(user.id)
-        setWorkoutPhoto("")
-        setWorkoutPhotoFile(null)
-        toast.success("Treino registado e publicado!")
-        setActiveTab("feed")
-      } else {
-        toast.success("Treino reaberto")
       }
+      const { error: postError } = await supabase.from("posts").insert({
+        user_id: user.id,
+        user_avatar: user.avatar || "",
+        user_name: user.name,
+        user_tag: `@${user.username}`,
+        date: "Agora",
+        workout_name: `${session.day_name_snapshot} (Semana ${session.week})`,
+        caption: session.notes || "Mais uma sessão finalizada!",
+        photo: photoUrl,
+      })
+      if (postError) throw postError
+      toast.success("Treino salvo no histórico e publicado")
     } catch (error) {
-      console.error("Error saving workout:", error)
-      toast.error("Erro ao salvar treino")
-    }
-  }
-
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        toast.error("A foto deve ter no máximo 5 MB")
-        e.target.value = ""
-        return
-      }
-      setWorkoutPhotoFile(file)
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        setWorkoutPhoto(reader.result as string)
-      }
-      reader.readAsDataURL(file)
+      console.error("Error publishing completed workout:", error)
+      toast.error("Treino salvo; não foi possível publicar no feed")
     }
   }
 
@@ -564,8 +464,17 @@ export default function App() {
     let done = 0
     for (let w = 1; w <= activeCycle.weeks; w++) {
       for (const d of activeCycle.days) {
-        const key = `${activeCycleId}_w${w}_d${d.id}`
-        if (sessions[key]?.completed) done++
+        if (
+          workoutHistory.some(
+            (session) =>
+              session.cycle_id === activeCycleId &&
+              session.week === w &&
+              session.day_id === d.id &&
+              session.status === "completed",
+          )
+        ) {
+          done++
+        }
       }
     }
     return {
@@ -719,206 +628,24 @@ export default function App() {
               </div>
             </div>
 
-            {/* Exercícios */}
-            {currentDay.exercises.map((ex, idx) => {
-              const setsData = currentSession.sets_data[ex.id] || []
-              return (
-                <div
-                  key={ex.id}
-                  className="bg-zinc-950 border border-zinc-900 rounded-2xl overflow-hidden"
-                >
-                  <div className="p-3 bg-zinc-900/20 border-b border-zinc-900">
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <span className="h-5 w-5 bg-zinc-900 text-[#22a05e] text-xs font-mono font-bold flex items-center justify-center border border-zinc-800 rounded">
-                          {idx + 1}
-                        </span>
-                        <span className="text-xs font-extrabold text-white">
-                          {ex.name}
-                        </span>
-                      </div>
-                      <span className="text-[9px] font-mono text-zinc-500">
-                        {ex.sets}séries • {ex.repsTarget}reps
-                      </span>
-                    </div>
-                    {(ex.restSeconds || ex.notes) && (
-                      <div className="mt-1.5 pl-7 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-zinc-600">
-                        {ex.restSeconds && (
-                          <span>Descanso: {ex.restSeconds}s</span>
-                        )}
-                        {ex.notes && <span>{ex.notes}</span>}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="p-3 flex flex-col gap-2">
-                    {Array.from({ length: ex.sets }).map((_, setIdx) => {
-                      const setVal = setsData[setIdx] || {
-                        weight: "",
-                        reps: "",
-                      }
-                      const done = setVal.weight && setVal.reps
-                      return (
-                        <div
-                          key={setIdx}
-                          className={`grid grid-cols-12 gap-2 items-center p-1 rounded-xl transition ${
-                            done ? "bg-[#22a05e]/5" : ""
-                          }`}
-                        >
-                          <span className="col-span-2 text-[10px] font-mono font-bold text-zinc-500">
-                            S{setIdx + 1}
-                          </span>
-
-                          <div className="col-span-5 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg px-1">
-                            <button
-                              disabled={currentSession.completed}
-                              onClick={() =>
-                                adjustSetValue(ex.id, setIdx, "weight", false)
-                              }
-                              className="text-zinc-500 text-xs px-1 font-bold"
-                            >
-                              -
-                            </button>
-                            <input
-                              type="number"
-                              placeholder="kg"
-                              disabled={currentSession.completed}
-                              value={setVal.weight}
-                              onChange={(e) =>
-                                handleSetChange(
-                                  ex.id,
-                                  setIdx,
-                                  "weight",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full bg-transparent text-center font-mono font-bold text-xs text-white focus:outline-none"
-                            />
-                            <button
-                              disabled={currentSession.completed}
-                              onClick={() =>
-                                adjustSetValue(ex.id, setIdx, "weight", true)
-                              }
-                              className="text-zinc-500 text-xs px-1 font-bold"
-                            >
-                              +
-                            </button>
-                          </div>
-
-                          <div className="col-span-5 flex items-center bg-zinc-900 border border-zinc-800 rounded-lg px-1">
-                            <button
-                              disabled={currentSession.completed}
-                              onClick={() =>
-                                adjustSetValue(ex.id, setIdx, "reps", false)
-                              }
-                              className="text-zinc-500 text-xs px-1 font-bold"
-                            >
-                              -
-                            </button>
-                            <input
-                              type="number"
-                              placeholder="reps"
-                              disabled={currentSession.completed}
-                              value={setVal.reps}
-                              onChange={(e) =>
-                                handleSetChange(
-                                  ex.id,
-                                  setIdx,
-                                  "reps",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full bg-transparent text-center font-mono font-bold text-xs text-white focus:outline-none"
-                            />
-                            <button
-                              disabled={currentSession.completed}
-                              onClick={() =>
-                                adjustSetValue(ex.id, setIdx, "reps", true)
-                              }
-                              className="text-zinc-500 text-xs px-1 font-bold"
-                            >
-                              +
-                            </button>
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-
-            {/* Upload de foto */}
-            {!currentSession.completed && (
-              <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4">
-                <label className="bg-zinc-900 border border-zinc-850 hover:border-[#22a05e] text-zinc-400 rounded-xl px-4 py-2.5 flex items-center justify-center gap-2 cursor-pointer transition text-xs font-mono">
-                  <Icons.Camera />
-                  <span>Adicionar Foto</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    className="hidden"
-                  />
-                </label>
-                {workoutPhoto && (
-                  <div className="mt-3 relative h-32 rounded-lg overflow-hidden">
-                    <img
-                      src={workoutPhoto}
-                      className="h-full w-full object-cover"
-                      alt="Preview"
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Notas */}
-            <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl">
-              <span className="text-[9px] font-mono text-zinc-500 uppercase block mb-1.5">
-                Observações
-              </span>
-              <textarea
-                rows={2}
-                placeholder="Ex: Supino subiu leve, próxima semana aumentar 2kg"
-                disabled={currentSession.completed}
-                value={currentSession.notes || ""}
-                onChange={(e) => {
-                  const newSessions = { ...sessions }
-                  if (!newSessions[sessionKey]) {
-                    newSessions[sessionKey] = {
-                      cycle_id: activeCycleId,
-                      day_id: currentDay.id,
-                      week: currentWeek,
-                      completed: false,
-                      date: "",
-                      notes: "",
-                      sets_data: {},
-                      user_id: user.id,
-                    }
-                  }
-                  newSessions[sessionKey].notes = e.target.value
-                  setSessions(newSessions)
-                }}
-                className="w-full bg-zinc-900 text-xs border border-zinc-850 rounded-xl p-2.5 focus:outline-none focus:border-[#22a05e] text-white"
-              />
-            </div>
-
-            {/* Botão Finalizar */}
-            <button
-              onClick={completeWorkout}
-              className={`w-full py-3.5 rounded-xl text-xs font-black uppercase transition ${
-                currentSession.completed
-                  ? "bg-zinc-900 text-zinc-500 border border-zinc-800"
-                  : "bg-[#22a05e] text-black shadow-lg"
-              }`}
-            >
-              {currentSession.completed
-                ? "Reabrir Treino"
-                : "Finalizar & Publicar"}
-            </button>
+            <WorkoutTracker
+              key={`${activeCycle.id}-${currentDay.id}-${currentWeek}`}
+              user={user}
+              cycle={activeCycle}
+              day={currentDay}
+              week={currentWeek}
+              activeSession={
+                sessions[sessionKey]?.status === "in_progress"
+                  ? sessions[sessionKey]
+                  : undefined
+              }
+              onSessionChanged={() => loadUserData(user.id)}
+              onCompleted={handleWorkoutCompleted}
+            />
           </div>
         )}
+
+        {activeTab === "historico" && <WorkoutHistory sessions={workoutHistory} />}
 
         {activeTab === "fichas" && (
           <WorkoutPlans
@@ -1108,6 +835,16 @@ export default function App() {
           >
             <Icons.Clipboard />
             <span className="text-[8px] font-black font-mono">FICHAS</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("historico")}
+            className={`flex flex-col items-center gap-1 ${
+              activeTab === "historico" ? "text-[#22a05e]" : "text-zinc-500"
+            }`}
+          >
+            <Icons.Calendar />
+            <span className="text-[8px] font-black font-mono">HISTÓRICO</span>
           </button>
 
           <button

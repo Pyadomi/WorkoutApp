@@ -43,21 +43,48 @@ export interface Cycle {
 }
 
 export interface SetData {
+  id?: string
+  session_exercise_id?: string
+  set_number?: number
+  is_extra?: boolean
   weight: string
   reps: string
+  completed?: boolean
+  completed_at?: string | null
+  created_at?: string
+}
+
+export interface SessionExercise {
+  id: string
+  session_id: string
+  original_exercise_id?: string | null
+  exercise_name: string
+  planned_sets: number
+  reps_target: string
+  rest_seconds?: number | null
+  notes?: string | null
+  position: number
+  session_sets: SetData[]
 }
 
 export interface Session {
-  id?: string
-  cycle_id: string
-  day_id: string
+  id: string
+  cycle_id?: string | null
+  day_id?: string | null
   week: number
   completed: boolean
-  date: string
-  notes: string
-  sets_data: Record<string, SetData[]>
+  status: "in_progress" | "completed" | "cancelled"
+  date?: string | null
+  notes?: string | null
+  sets_data?: Record<string, SetData[]>
   user_id: string
-  created_at?: string
+  cycle_name_snapshot: string
+  day_name_snapshot: string
+  started_at: string
+  completed_at?: string | null
+  duration_seconds?: number | null
+  created_at: string
+  session_exercises: SessionExercise[]
 }
 
 export interface Comment {
