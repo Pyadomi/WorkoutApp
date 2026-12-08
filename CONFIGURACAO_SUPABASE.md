@@ -55,6 +55,24 @@ Se o banco já estava configurado, execute novamente o arquivo completo
 - marca uma ficha existente por usuário como ativa;
 - cria a função segura `activate_cycle` para trocar a ficha ativa.
 
+### Módulo 02: registro e histórico de treinos
+
+Para um banco que já está configurado, **não execute novamente o setup inicial**.
+No SQL Editor, execute somente:
+
+`supabase/migrations/202506120001_workout_history.sql`
+
+Essa migração incremental:
+
+- preserva a tabela `sessions` e todos os registros existentes;
+- adiciona status, horários, duração e snapshots da ficha e divisão;
+- cria `session_exercises` e `session_sets` para registrar cada série separadamente;
+- converte o conteúdo legado de `sets_data` quando disponível;
+- habilita RLS nas novas tabelas e restringe cada registro ao proprietário da sessão.
+
+Depois de executar a migração, recarregue o aplicativo. Os novos treinos passam a
+ser salvos desde o momento em que o botão **Iniciar treino** é acionado.
+
 ## Variáveis de Ambiente
 
 Configure estas variáveis no ambiente de publicação (o cliente usa os valores do arquivo apenas como fallback):
