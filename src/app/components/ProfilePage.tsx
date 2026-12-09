@@ -1,9 +1,19 @@
 import { ChangeEvent, useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
 import { toast } from "sonner"
+import {
+  getFollowStatus,
+  getProfileCounts,
+  ProfileCounts,
+  PublicProfile,
+  setFollowRelationship,
+} from "../following"
 import { supabase } from "../supabaseClient"
 import { Post, User } from "../types"
+import { FollowButton } from "./FollowButton"
+import { ConnectionType, FollowListDialog } from "./FollowListDialog"
 import { Icons } from "./Icons"
+import { ProfileAvatar } from "./ProfileAvatar"
 
 interface ProfilePageProps {
   username: string
@@ -12,45 +22,9 @@ interface ProfilePageProps {
   onBack: () => void
 }
 
-interface ProfileCounts {
-  followers_count: number
-  following_count: number
-}
-
 const PROFILE_FIELDS = "id,name,username,bio,avatar,created_at"
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024
 const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"]
-
-function ProfileAvatar({
-  profile,
-  large = false,
-}: {
-  profile: User
-  large?: boolean
-}) {
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => setFailed(false), [profile.avatar])
-
-  return (
-    <div
-      className={`${
-        large ? "h-24 w-24 text-3xl" : "h-9 w-9 text-sm"
-      } shrink-0 overflow-hidden rounded-full border-2 border-[#22a05e] bg-zinc-900 flex items-center justify-center font-black text-[#22a05e]`}
-    >
-      {profile.avatar && !failed ? (
-        <img
-          src={profile.avatar}
-          alt={`Foto de ${profile.name}`}
-          className="h-full w-full object-cover"
-          onError={() => setFailed(true)}
-        />
-      ) : (
-        profile.name.charAt(0).toUpperCase()
-      )}
-    </div>
-  )
-}
 
 export function ProfilePage({
   username,
@@ -69,6 +43,9 @@ export function ProfilePage({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [isFollowing, setIsFollowing] = useState(false)
+  const [followLoading, setFollowLoading] = useState(false)
+  const [activeList, setActiveList] = useState<ConnectionType | null>(null)
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState("")
   const [draft, setDraft] = useState({ name: "", username: "", bio: "" })
@@ -89,28 +66,23 @@ export function ProfilePage({
         return
       }
 
-      const [
-        { data: postData, error: postError },
-        { data: countData, error: countError },
-      ] = await Promise.all([
-        supabase
-          .from("posts")
-          .select("*")
-          .eq("user_id", profileData.id)
-          .order("created_at", { ascending: false }),
-        supabase.rpc("get_profile_counts", { profile_user_id: profileData.id }),
-      ])
+      const [{ data: postData, error: postError }, loadedCounts, followStatus] =
+        await Promise.all([
+          supabase
+            .from("posts")
+            .select("*")
+            .eq("user_id", profileData.id)
+            .order("created_at", { ascending: false }),
+          getProfileCounts(profileData.id),
+          getFollowStatus(currentUser.id, profileData.id),
+        ])
       if (postError) throw postError
-      if (countError) throw countError
 
       const loadedProfile = profileData as User
-      const loadedCounts = Array.isArray(countData) ? countData[0] : countData
       setProfile(loadedProfile)
       setPosts((postData || []) as Post[])
-      setCounts({
-        followers_count: Number(loadedCounts?.followers_count || 0),
-        following_count: Number(loadedCounts?.following_count || 0),
-      })
+      setCounts(loadedCounts)
+      setIsFollowing(followStatus)
       setDraft({
         name: loadedProfile.name,
         username: loadedProfile.username,
@@ -122,7 +94,7 @@ export function ProfilePage({
     } finally {
       setLoading(false)
     }
-  }, [username])
+  }, [currentUser.id, username])
 
   useEffect(() => {
     loadProfile()
@@ -136,6 +108,57 @@ export function ProfilePage({
   )
 
   const isOwner = profile?.id === currentUser.id
+
+  const refreshCounts = async () => {
+    if (!profile) return
+    try {
+      setCounts(await getProfileCounts(profile.id))
+    } catch (error) {
+      console.error("Error refreshing profile counts:", error)
+    }
+  }
+
+  const toggleFollow = async () => {
+    if (!profile || isOwner || followLoading) return
+    const wasFollowing = isFollowing
+    const shouldFollow = !wasFollowing
+    setIsFollowing(shouldFollow)
+    setCounts((current) => ({
+      ...current,
+      followers_count: Math.max(
+        0,
+        current.followers_count + (shouldFollow ? 1 : -1),
+      ),
+    }))
+    setFollowLoading(true)
+
+    try {
+      await setFollowRelationship(
+        currentUser.id,
+        profile as PublicProfile,
+        shouldFollow,
+      )
+      await refreshCounts()
+      toast.success(
+        shouldFollow
+          ? "Agora você segue este atleta"
+          : "Você deixou de seguir este atleta",
+      )
+    } catch (error) {
+      console.error("Error updating follow relationship:", error)
+      setIsFollowing(wasFollowing)
+      setCounts((current) => ({
+        ...current,
+        followers_count: Math.max(
+          0,
+          current.followers_count + (shouldFollow ? -1 : 1),
+        ),
+      }))
+      toast.error("Não foi possível atualizar o relacionamento")
+    } finally {
+      setFollowLoading(false)
+    }
+  }
 
   const handleAvatar = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -282,7 +305,7 @@ export function ProfilePage({
               profile={{ ...profile, avatar: avatarPreview || profile.avatar }}
               large
             />
-            <div className="mb-1 flex gap-2">
+            <div className="mb-1 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={copyProfileLink}
@@ -299,6 +322,13 @@ export function ProfilePage({
                 >
                   {editing ? "CANCELAR" : "EDITAR"}
                 </button>
+              )}
+              {!isOwner && (
+                <FollowButton
+                  isFollowing={isFollowing}
+                  loading={followLoading}
+                  onClick={toggleFollow}
+                />
               )}
             </div>
           </div>
@@ -388,21 +418,36 @@ export function ProfilePage({
           )}
         </div>
         <div className="grid grid-cols-3 border-t border-zinc-900">
-          {[
-            ["Seguidores", counts.followers_count],
-            ["Seguindo", counts.following_count],
-            ["Treinos", posts.length],
-          ].map(([label, value]) => (
-            <div
-              key={label}
-              className="border-r border-zinc-900 py-3 text-center last:border-r-0"
-            >
-              <p className="text-lg font-black text-white">{value}</p>
-              <p className="font-mono text-[9px] uppercase text-zinc-500">
-                {label}
-              </p>
-            </div>
-          ))}
+          <button
+            type="button"
+            onClick={() => setActiveList("followers")}
+            className="border-r border-zinc-900 py-3 text-center transition hover:bg-zinc-900/60"
+          >
+            <p className="text-lg font-black text-white">
+              {counts.followers_count}
+            </p>
+            <p className="font-mono text-[9px] uppercase text-zinc-500">
+              Seguidores
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveList("following")}
+            className="border-r border-zinc-900 py-3 text-center transition hover:bg-zinc-900/60"
+          >
+            <p className="text-lg font-black text-white">
+              {counts.following_count}
+            </p>
+            <p className="font-mono text-[9px] uppercase text-zinc-500">
+              Seguindo
+            </p>
+          </button>
+          <div className="py-3 text-center">
+            <p className="text-lg font-black text-white">{posts.length}</p>
+            <p className="font-mono text-[9px] uppercase text-zinc-500">
+              Treinos
+            </p>
+          </div>
         </div>
       </section>
 
@@ -468,6 +513,15 @@ export function ProfilePage({
           </div>
         )}
       </section>
+      {activeList && (
+        <FollowListDialog
+          profile={profile as PublicProfile}
+          currentUser={currentUser}
+          type={activeList}
+          onClose={() => setActiveList(null)}
+          onRelationshipChanged={refreshCounts}
+        />
+      )}
     </div>
   )
 }
