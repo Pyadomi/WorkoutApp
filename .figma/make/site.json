@@ -1,5 +1,5 @@
 {
-  "description": "This app offers users a seamless workout management experience, featuring login capabilities and personalized training configurations powered by Supabase.",
+  "description": "A social fitness app where users share workouts, follow athletes, discover profiles, and interact with posts through likes, comments, and sharing.",
   "robots": {
     "index": false
   },
