@@ -8,11 +8,13 @@ import {
   PublicProfile,
   setFollowRelationship,
 } from "../following"
+import { loadProfilePosts } from "../social"
 import { supabase } from "../supabaseClient"
 import { Post, User } from "../types"
 import { FollowButton } from "./FollowButton"
 import { ConnectionType, FollowListDialog } from "./FollowListDialog"
 import { Icons } from "./Icons"
+import { PostCard } from "./PostCard"
 import { ProfileAvatar } from "./ProfileAvatar"
 
 interface ProfilePageProps {
@@ -20,6 +22,7 @@ interface ProfilePageProps {
   currentUser: User
   onCurrentUserUpdated: (user: User) => void
   onBack: () => void
+  onFollowingChanged: () => void
 }
 
 const PROFILE_FIELDS = "id,name,username,bio,avatar,created_at"
@@ -31,6 +34,7 @@ export function ProfilePage({
   currentUser,
   onCurrentUserUpdated,
   onBack,
+  onFollowingChanged,
 }: ProfilePageProps) {
   const navigate = useNavigate()
   const [profile, setProfile] = useState<User | null>(null)
@@ -66,21 +70,15 @@ export function ProfilePage({
         return
       }
 
-      const [{ data: postData, error: postError }, loadedCounts, followStatus] =
-        await Promise.all([
-          supabase
-            .from("posts")
-            .select("*")
-            .eq("user_id", profileData.id)
-            .order("created_at", { ascending: false }),
-          getProfileCounts(profileData.id),
-          getFollowStatus(currentUser.id, profileData.id),
-        ])
-      if (postError) throw postError
+      const [postData, loadedCounts, followStatus] = await Promise.all([
+        loadProfilePosts(profileData.id, currentUser.id),
+        getProfileCounts(profileData.id),
+        getFollowStatus(currentUser.id, profileData.id),
+      ])
 
       const loadedProfile = profileData as User
       setProfile(loadedProfile)
-      setPosts((postData || []) as Post[])
+      setPosts(postData)
       setCounts(loadedCounts)
       setIsFollowing(followStatus)
       setDraft({
@@ -139,6 +137,7 @@ export function ProfilePage({
         shouldFollow,
       )
       await refreshCounts()
+      onFollowingChanged()
       toast.success(
         shouldFollow
           ? "Agora você segue este atleta"
@@ -478,37 +477,29 @@ export function ProfilePage({
         ) : (
           <div className="space-y-3">
             {posts.map((post) => (
-              <article
+              <PostCard
                 key={post.id}
-                className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4"
-              >
-                <div className="flex items-center gap-2.5">
-                  <ProfileAvatar profile={profile} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold text-white">
-                      {profile.name}
-                    </p>
-                    <p className="font-mono text-[9px] text-zinc-500">
-                      @{profile.username} · {post.date}
-                    </p>
-                  </div>
-                  <span className="max-w-32 truncate rounded border border-[#22a05e]/20 bg-[#22a05e]/5 px-2 py-1 font-mono text-[9px] font-bold text-[#22a05e]">
-                    {post.workout_name}
-                  </span>
-                </div>
-                {post.photo && (
-                  <img
-                    src={post.photo}
-                    alt="Registro do treino"
-                    className="mt-3 max-h-80 w-full rounded-xl object-cover"
-                  />
-                )}
-                {post.caption && (
-                  <p className="mt-3 text-xs leading-relaxed text-zinc-300">
-                    {post.caption}
-                  </p>
-                )}
-              </article>
+                post={post}
+                currentUser={currentUser}
+                onPostUpdated={(updated) =>
+                  setPosts((current) =>
+                    current.map((item) =>
+                      item.id === updated.id ? updated : item,
+                    ),
+                  )
+                }
+                onDeleted={(postId) =>
+                  setPosts((current) =>
+                    current.filter((item) => item.id !== postId),
+                  )
+                }
+                onOpen={() =>
+                  navigate(`/post/${post.id}`, {
+                    state: { from: `/profile/${profile.username}` },
+                  })
+                }
+                onOpenAuthor={undefined}
+              />
             ))}
           </div>
         )}
@@ -519,7 +510,10 @@ export function ProfilePage({
           currentUser={currentUser}
           type={activeList}
           onClose={() => setActiveList(null)}
-          onRelationshipChanged={refreshCounts}
+          onRelationshipChanged={() => {
+            refreshCounts()
+            onFollowingChanged()
+          }}
         />
       )}
     </div>

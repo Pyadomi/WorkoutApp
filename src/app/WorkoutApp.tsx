@@ -1,10 +1,14 @@
 import { useState, useEffect } from "react"
-import { useNavigate, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 import { Auth } from "./components/Auth"
 import { ProfilePage } from "./components/ProfilePage"
+import { PostCard } from "./components/PostCard"
+import { PostDetail } from "./components/PostDetail"
+import { ProfileSearch } from "./components/ProfileSearch"
 import { supabase, getCurrentUser, signOut } from "./supabaseClient"
 import { Icons } from "./components/Icons"
 import { User, Cycle, Session, Post } from "./types"
+import { loadFeedPosts } from "./social"
 import { toast, Toaster } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
 import { WorkoutTracker } from "./components/WorkoutTracker"
@@ -12,7 +16,9 @@ import { WorkoutHistory } from "./components/WorkoutHistory"
 
 export default function WorkoutApp() {
   const navigate = useNavigate()
-  const { username: profileUsername } = useParams()
+  const location = useLocation()
+  const { username: profileUsername, postId } = useParams()
+  const isSearch = location.pathname === "/search"
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState("hoje")
@@ -25,7 +31,6 @@ export default function WorkoutApp() {
   const [sessions, setSessions] = useState<Record<string, Session>>({})
   const [workoutHistory, setWorkoutHistory] = useState<Session[]>([])
   const [posts, setPosts] = useState<Post[]>([])
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({})
   const [savingPlan, setSavingPlan] = useState(false)
 
   // Verificar autenticação ao carregar
@@ -154,56 +159,7 @@ export default function WorkoutApp() {
       setSessions(sessionsMap)
       setWorkoutHistory(normalizedSessions)
 
-      const { data: feedPosts, error: postsError } = await supabase
-        .from("posts")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(20)
-      if (postsError) throw postsError
-
-      const postIds = feedPosts?.map((post) => post.id) || []
-      if (postIds.length === 0) {
-        setPosts([])
-        return
-      }
-
-      const [
-        { data: likes, error: likesError },
-        { data: comments, error: commentsError },
-      ] = await Promise.all([
-        supabase
-          .from("post_likes")
-          .select("post_id,user_id")
-          .in("post_id", postIds),
-        supabase
-          .from("post_comments")
-          .select("*")
-          .in("post_id", postIds)
-          .order("created_at", { ascending: true }),
-      ])
-      if (likesError) throw likesError
-      if (commentsError) throw commentsError
-
-      setPosts(
-        feedPosts.map((post) => ({
-          ...post,
-          likes: likes?.filter((like) => like.post_id === post.id).length || 0,
-          has_liked:
-            likes?.some(
-              (like) => like.post_id === post.id && like.user_id === userId,
-            ) || false,
-          comments:
-            comments
-              ?.filter((comment) => comment.post_id === post.id)
-              .map((comment) => ({
-                id: comment.id,
-                author: comment.user_id,
-                author_name: comment.user_name,
-                text: comment.text,
-                created_at: comment.created_at,
-              })) || [],
-        })) as Post[],
-      )
+      setPosts(await loadFeedPosts(userId))
     } catch (error) {
       console.error("Error loading user data:", error)
     }
@@ -396,81 +352,6 @@ export default function WorkoutApp() {
     }
   }
 
-  const toggleLike = async (post: Post) => {
-    if (!user) return
-    try {
-      if (post.has_liked) {
-        const { error } = await supabase
-          .from("post_likes")
-          .delete()
-          .eq("post_id", post.id)
-          .eq("user_id", user.id)
-        if (error) throw error
-      } else {
-        const { error } = await supabase
-          .from("post_likes")
-          .insert({ post_id: post.id, user_id: user.id })
-        if (error) throw error
-      }
-      setPosts((current) =>
-        current.map((item) =>
-          item.id === post.id
-            ? {
-                ...item,
-                has_liked: !item.has_liked,
-                likes: item.likes + (item.has_liked ? -1 : 1),
-              }
-            : item,
-        ),
-      )
-    } catch (error) {
-      console.error("Error toggling like:", error)
-      toast.error("Não foi possível atualizar a curtida")
-    }
-  }
-
-  const addComment = async (postId: string) => {
-    if (!user) return
-    const text = commentDrafts[postId]?.trim()
-    if (!text) return
-    try {
-      const { data, error } = await supabase
-        .from("post_comments")
-        .insert({
-          post_id: postId,
-          user_id: user.id,
-          user_name: user.name,
-          text,
-        })
-        .select()
-        .single()
-      if (error) throw error
-      setPosts((current) =>
-        current.map((post) =>
-          post.id === postId
-            ? {
-                ...post,
-                comments: [
-                  ...(post.comments || []),
-                  {
-                    id: data.id,
-                    author: data.user_id,
-                    author_name: data.user_name,
-                    text: data.text,
-                    created_at: data.created_at,
-                  },
-                ],
-              }
-            : post,
-        ),
-      )
-      setCommentDrafts((current) => ({ ...current, [postId]: "" }))
-    } catch (error) {
-      console.error("Error adding comment:", error)
-      toast.error("Não foi possível publicar o comentário")
-    }
-  }
-
   const getProgress = () => {
     if (!activeCycle) return { percent: 0, done: 0, total: 0 }
     const total = activeCycle.weeks * activeCycle.days.length
@@ -544,125 +425,138 @@ export default function WorkoutApp() {
         </div>
 
         {/* TAB: HOJE (Treino) */}
-        {!profileUsername && activeTab === "hoje" && !currentDay && (
-          <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-8 text-center">
-            <div className="mx-auto mb-3 h-10 w-10 rounded-xl bg-[#22a05e]/10 text-[#22a05e] flex items-center justify-center">
-              <Icons.Clipboard />
+        {!profileUsername &&
+          !postId &&
+          !isSearch &&
+          activeTab === "hoje" &&
+          !currentDay && (
+            <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-8 text-center">
+              <div className="mx-auto mb-3 h-10 w-10 rounded-xl bg-[#22a05e]/10 text-[#22a05e] flex items-center justify-center">
+                <Icons.Clipboard />
+              </div>
+              <h2 className="text-sm font-bold text-white">
+                Crie sua primeira ficha
+              </h2>
+              <p className="text-xs text-zinc-500 mt-1 mb-4">
+                Você precisa de uma ficha ativa para iniciar um treino.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveTab("fichas")}
+                className="bg-[#22a05e] text-black px-4 py-2.5 rounded-xl text-[10px] font-black uppercase"
+              >
+                Gerenciar fichas
+              </button>
             </div>
-            <h2 className="text-sm font-bold text-white">
-              Crie sua primeira ficha
-            </h2>
-            <p className="text-xs text-zinc-500 mt-1 mb-4">
-              Você precisa de uma ficha ativa para iniciar um treino.
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveTab("fichas")}
-              className="bg-[#22a05e] text-black px-4 py-2.5 rounded-xl text-[10px] font-black uppercase"
-            >
-              Gerenciar fichas
-            </button>
-          </div>
-        )}
+          )}
 
-        {!profileUsername && activeTab === "hoje" && currentDay && (
-          <div className="flex flex-col gap-4">
-            <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl">
-              <div className="flex justify-between items-center mb-3">
-                <div>
-                  <span className="text-[9px] font-mono text-[#22a05e] uppercase block">
-                    Ficha Ativa
-                  </span>
-                  <h3 className="text-xs font-black text-white">
-                    {activeCycle?.name}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-850 mb-3">
-                <div className="flex justify-between text-[10px] font-mono mb-1 text-zinc-400">
-                  <span>Progresso</span>
-                  <span className="text-[#22a05e] font-bold">
-                    {progress.done}/{progress.total} ({progress.percent}%)
-                  </span>
-                </div>
-                <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-[#22a05e] h-full rounded-full transition-all"
-                    style={{ width: `${progress.percent}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div>
-                  <span className="text-[9px] text-zinc-500 block mb-0.5">
-                    Semana
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => setCurrentWeek((w) => Math.max(1, w - 1))}
-                      className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
-                    >
-                      ‹
-                    </button>
-                    <span className="flex-1 text-center font-bold text-zinc-200 font-mono py-1 bg-zinc-900 rounded">
-                      S{currentWeek}
+        {!profileUsername &&
+          !postId &&
+          !isSearch &&
+          activeTab === "hoje" &&
+          currentDay && (
+            <div className="flex flex-col gap-4">
+              <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl">
+                <div className="flex justify-between items-center mb-3">
+                  <div>
+                    <span className="text-[9px] font-mono text-[#22a05e] uppercase block">
+                      Ficha Ativa
                     </span>
-                    <button
-                      onClick={() =>
-                        setCurrentWeek((w) =>
-                          Math.min(activeCycle?.weeks || 8, w + 1),
-                        )
-                      }
-                      className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
-                    >
-                      ›
-                    </button>
+                    <h3 className="text-xs font-black text-white">
+                      {activeCycle?.name}
+                    </h3>
                   </div>
                 </div>
 
-                <div>
-                  <span className="text-[9px] text-zinc-500 block mb-0.5">
-                    Treino
-                  </span>
-                  <select
-                    value={currentDayId}
-                    onChange={(e) => setCurrentDayId(e.target.value)}
-                    className="w-full bg-zinc-900 text-zinc-300 font-bold border border-zinc-850 rounded text-xs py-1.5 px-2 focus:outline-none"
-                  >
-                    {activeCycle?.days.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
+                <div className="bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-850 mb-3">
+                  <div className="flex justify-between text-[10px] font-mono mb-1 text-zinc-400">
+                    <span>Progresso</span>
+                    <span className="text-[#22a05e] font-bold">
+                      {progress.done}/{progress.total} ({progress.percent}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
+                    <div
+                      className="bg-[#22a05e] h-full rounded-full transition-all"
+                      style={{ width: `${progress.percent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div>
+                    <span className="text-[9px] text-zinc-500 block mb-0.5">
+                      Semana
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() =>
+                          setCurrentWeek((w) => Math.max(1, w - 1))
+                        }
+                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                      >
+                        ‹
+                      </button>
+                      <span className="flex-1 text-center font-bold text-zinc-200 font-mono py-1 bg-zinc-900 rounded">
+                        S{currentWeek}
+                      </span>
+                      <button
+                        onClick={() =>
+                          setCurrentWeek((w) =>
+                            Math.min(activeCycle?.weeks || 8, w + 1),
+                          )
+                        }
+                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="text-[9px] text-zinc-500 block mb-0.5">
+                      Treino
+                    </span>
+                    <select
+                      value={currentDayId}
+                      onChange={(e) => setCurrentDayId(e.target.value)}
+                      className="w-full bg-zinc-900 text-zinc-300 font-bold border border-zinc-850 rounded text-xs py-1.5 px-2 focus:outline-none"
+                    >
+                      {activeCycle?.days.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
+
+              <WorkoutTracker
+                key={`${activeCycle.id}-${currentDay.id}-${currentWeek}`}
+                user={user}
+                cycle={activeCycle}
+                day={currentDay}
+                week={currentWeek}
+                activeSession={
+                  sessions[sessionKey]?.status === "in_progress"
+                    ? sessions[sessionKey]
+                    : undefined
+                }
+                onSessionChanged={() => loadUserData(user.id)}
+                onCompleted={handleWorkoutCompleted}
+              />
             </div>
+          )}
 
-            <WorkoutTracker
-              key={`${activeCycle.id}-${currentDay.id}-${currentWeek}`}
-              user={user}
-              cycle={activeCycle}
-              day={currentDay}
-              week={currentWeek}
-              activeSession={
-                sessions[sessionKey]?.status === "in_progress"
-                  ? sessions[sessionKey]
-                  : undefined
-              }
-              onSessionChanged={() => loadUserData(user.id)}
-              onCompleted={handleWorkoutCompleted}
-            />
-          </div>
-        )}
+        {!profileUsername &&
+          !postId &&
+          !isSearch &&
+          activeTab === "historico" && (
+            <WorkoutHistory sessions={workoutHistory} />
+          )}
 
-        {!profileUsername && activeTab === "historico" && (
-          <WorkoutHistory sessions={workoutHistory} />
-        )}
-
-        {!profileUsername && activeTab === "fichas" && (
+        {!profileUsername && !postId && !isSearch && activeTab === "fichas" && (
           <WorkoutPlans
             plans={cycles}
             activePlanId={activeCycleId}
@@ -674,7 +568,7 @@ export default function WorkoutApp() {
         )}
 
         {/* TAB: FEED */}
-        {activeTab === "feed" && !profileUsername && (
+        {activeTab === "feed" && !profileUsername && !postId && !isSearch && (
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div>
@@ -685,6 +579,13 @@ export default function WorkoutApp() {
                   Partilha de superação
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => navigate("/search")}
+                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-[10px] font-black text-zinc-300 transition hover:border-[#22a05e]/40 hover:text-[#22a05e]"
+              >
+                BUSCAR PERFIS
+              </button>
             </div>
 
             {posts.length === 0 ? (
@@ -695,114 +596,29 @@ export default function WorkoutApp() {
               </div>
             ) : (
               posts.map((post) => (
-                <div
+                <PostCard
                   key={post.id}
-                  className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
-                      }
-                      className="flex items-center gap-2.5 text-left"
-                    >
-                      <div className="h-8 w-8 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center text-xs font-bold text-[#22a05e] overflow-hidden">
-                        {post.user_avatar ? (
-                          <img
-                            src={post.user_avatar}
-                            alt=""
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          post.user_name.charAt(0).toUpperCase()
-                        )}
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-white">
-                          {post.user_name}
-                        </h4>
-                        <span className="text-[9px] font-mono text-zinc-500">
-                          {post.user_tag} • {post.date}
-                        </span>
-                      </div>
-                    </button>
-                    <span className="text-[9px] font-mono text-[#22a05e] font-bold bg-[#22a05e]/5 border border-[#22a05e]/10 px-2 py-0.5 rounded">
-                      {post.workout_name}
-                    </span>
-                  </div>
-
-                  {post.photo && (
-                    <div className="w-full bg-zinc-900 rounded-xl overflow-hidden border border-zinc-900 mb-3">
-                      <img
-                        src={post.photo}
-                        alt="Treino"
-                        className="w-full h-auto object-cover max-h-72"
-                      />
-                    </div>
-                  )}
-
-                  <p className="text-xs text-zinc-300 mb-3">{post.caption}</p>
-
-                  <div className="flex items-center gap-4 pt-2 border-t border-zinc-900/60">
-                    <button
-                      type="button"
-                      onClick={() => toggleLike(post)}
-                      className="flex items-center gap-1.5"
-                      aria-label={post.has_liked ? "Remover curtida" : "Curtir"}
-                    >
-                      <Icons.Heart filled={post.has_liked} />
-                      <span className="font-mono text-[11px] font-bold text-zinc-400">
-                        {post.likes}
-                      </span>
-                    </button>
-                    <div className="flex items-center gap-1.5">
-                      <Icons.MessageCircle />
-                      <span className="font-mono text-[11px] font-bold text-zinc-400">
-                        {post.comments?.length || 0}
-                      </span>
-                    </div>
-                  </div>
-                  {post.comments?.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      {post.comments.map((comment) => (
-                        <p
-                          key={comment.id}
-                          className="text-[11px] text-zinc-400"
-                        >
-                          <span className="font-bold text-zinc-200">
-                            {comment.author_name}
-                          </span>{" "}
-                          {comment.text}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                  <div className="mt-3 flex gap-2">
-                    <input
-                      value={commentDrafts[post.id] || ""}
-                      onChange={(event) =>
-                        setCommentDrafts((current) => ({
-                          ...current,
-                          [post.id]: event.target.value,
-                        }))
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") addComment(post.id)
-                      }}
-                      maxLength={500}
-                      placeholder="Escreva um comentário"
-                      className="min-w-0 flex-1 bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#22a05e]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => addComment(post.id)}
-                      className="bg-[#22a05e] text-black px-3 rounded-lg text-[10px] font-black uppercase"
-                    >
-                      Enviar
-                    </button>
-                  </div>
-                </div>
+                  post={post}
+                  currentUser={user}
+                  onPostUpdated={(updated) =>
+                    setPosts((current) =>
+                      current.map((item) =>
+                        item.id === updated.id ? updated : item,
+                      ),
+                    )
+                  }
+                  onDeleted={(postId) =>
+                    setPosts((current) =>
+                      current.filter((item) => item.id !== postId),
+                    )
+                  }
+                  onOpen={() =>
+                    navigate(`/post/${post.id}`, { state: { from: "/" } })
+                  }
+                  onOpenAuthor={() =>
+                    navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
+                  }
+                />
               ))
             )}
           </div>
@@ -815,6 +631,37 @@ export default function WorkoutApp() {
             currentUser={user}
             onCurrentUserUpdated={setUser}
             onBack={() => navigate("/")}
+            onFollowingChanged={async () => {
+              try {
+                setPosts(await loadFeedPosts(user.id))
+              } catch (error) {
+                console.error("Error refreshing feed after follow:", error)
+              }
+            }}
+          />
+        )}
+
+        {isSearch && (
+          <ProfileSearch currentUser={user} onBack={() => navigate("/")} />
+        )}
+
+        {postId && (
+          <PostDetail
+            postId={postId}
+            currentUser={user}
+            onBack={(post) => {
+              const origin = (location.state as { from?: string } | null)?.from
+              navigate(
+                origin ||
+                  (post ? `/profile/${post.user_tag.replace(/^@/, "")}` : "/"),
+              )
+            }}
+            onDeleted={(deletedId, post) => {
+              setPosts((current) =>
+                current.filter((item) => item.id !== deletedId),
+              )
+              navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
+            }}
           />
         )}
 
