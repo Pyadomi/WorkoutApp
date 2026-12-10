@@ -30,3 +30,11 @@ Checks locais realizados: TypeScript, build de produção e `git diff --check`. 
 - Iniciar, salvar séries, cancelar, concluir com foto e sem foto, simular falha de upload/publicação e excluir do histórico. Confirmar que as observações privadas não aparecem na legenda.
 - Editar perfil/medidas/avatar; publicar e editar legenda, substituir/remover foto, excluir post, curtir, comentar, compartilhar e seguir/deixar de seguir. Verificar estados parciais quando uma gravação subsequente falhar.
 - Recarregar e abrir diretamente `#/profile/:username`, `#/post/:postId`, `#/evolucao` e `#/historico`; verificar Voltar, navegação do navegador, teclado e layout móvel/desktop.
+
+## Ajustes de segurança no Supabase
+
+- Revogadas as permissões diretas de anon nas tabelas do aplicativo.
+- Removidos privilégios de TRUNCATE, REFERENCES e TRIGGER de authenticated.
+- Restauradas as permissões SELECT e UPDATE de authenticated na tabela users.
+- Mantido o RLS nas tabelas, com políticas de acesso por usuário.
+- Revisadas as permissões de execução das RPCs utilizadas pela aplicação.
