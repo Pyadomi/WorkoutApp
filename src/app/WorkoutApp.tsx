@@ -12,7 +12,7 @@ import { loadFeedPosts } from "./social"
 import { toast, Toaster } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
 import { WorkoutTracker } from "./components/WorkoutTracker"
-import { WorkoutHistory } from "./components/WorkoutHistory"
+import { EvolutionDashboard } from "./components/EvolutionDashboard"
 
 export default function WorkoutApp() {
   const navigate = useNavigate()
@@ -583,8 +583,8 @@ export default function WorkoutApp() {
         {!profileUsername &&
           !postId &&
           !isSearch &&
-          activeTab === "historico" && (
-            <WorkoutHistory
+          activeTab === "evolucao" && (
+            <EvolutionDashboard
               sessions={workoutHistory}
               onDelete={deleteWorkout}
             />
@@ -744,14 +744,14 @@ export default function WorkoutApp() {
           <button
             onClick={() => {
               navigate("/")
-              setActiveTab("historico")
+              setActiveTab("evolucao")
             }}
             className={`flex flex-col items-center gap-1 ${
-              activeTab === "historico" ? "text-[#22a05e]" : "text-zinc-500"
+              activeTab === "evolucao" ? "text-[#22a05e]" : "text-zinc-500"
             }`}
           >
             <Icons.Calendar />
-            <span className="text-[8px] font-black font-mono">HISTÓRICO</span>
+            <span className="text-[8px] font-black font-mono">EVOLUÇÃO</span>
           </button>
 
           <button
