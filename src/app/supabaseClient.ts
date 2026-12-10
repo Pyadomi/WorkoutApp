@@ -1,39 +1,48 @@
+import { createClient, SupabaseClient } from "@supabase/supabase-js"
 import {
-  createClient,
-  SupabaseClient,
-} from "@supabase/supabase-js";
+  projectId as connectedProjectId,
+  publicAnonKey as connectedPublicAnonKey,
+} from "../../utils/supabase/info"
 
 // Configuração do Supabase
-// As variáveis de ambiente devem ser configuradas no Supabase connection
+// Vercel usa as variáveis Vite; o Preview do Make usa a conexão do projeto.
 const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL ||
-  "https://qwzzpfhabqexwelmeaix.supabase.co";
+  import.meta.env.VITE_SUPABASE_URL?.trim() ||
+  `https://${connectedProjectId}.supabase.co`
 const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF3enpwZmhhYnFleHdlbG1lYWl4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5NTQ5NjEsImV4cCI6MjA5NjUzMDk2MX0.XiX1GbTGPTzZH3kZt106C1-u5EiMsbJzOUW5xj1GYyk";
+  import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || connectedPublicAnonKey
 
-export const supabase: SupabaseClient = createClient(
-  supabaseUrl,
-  supabaseAnonKey,
-);
+declare global {
+  var __workoutSupabaseClient: SupabaseClient | undefined
+}
+
+export const supabase: SupabaseClient =
+  globalThis.__workoutSupabaseClient ??
+  createClient(supabaseUrl, supabaseAnonKey)
+
+if (import.meta.env.DEV) {
+  globalThis.__workoutSupabaseClient = supabase
+}
 
 // Helper para obter o usuário atual
 export const getCurrentUser = async () => {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await supabase.auth.getUser()
   if (error) {
-    console.error("Error getting user:", error);
-    return null;
+    if (error.name !== "AuthSessionMissingError") {
+      console.error("Error getting user:", error)
+    }
+    return null
   }
-  return user;
-};
+  return user
+}
 
 // Helper para sign out
 export const signOut = async () => {
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut()
   if (error) {
-    console.error("Error signing out:", error);
+    console.error("Error signing out:", error)
   }
-};
+}
