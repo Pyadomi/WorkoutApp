@@ -1,5 +1,5 @@
 {
-  "description": "A workout tracking app that helps users monitor training progress, compare performance, review exercise records, and manage their profile and activity calendar.",
+  "description": "A workout app for fitness enthusiasts to manage training plans, track workout history and body metrics, and connect with a fitness community.",
   "robots": {
     "index": false
   },
