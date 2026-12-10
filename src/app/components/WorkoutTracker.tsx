@@ -48,6 +48,7 @@ export function WorkoutTracker({
   const [session, setSession] = useState<Session | null>(activeSession || null)
   const [starting, setStarting] = useState(false)
   const [finishing, setFinishing] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [showSummary, setShowSummary] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [restRemaining, setRestRemaining] = useState(0)
@@ -286,7 +287,7 @@ export function WorkoutTracker({
   }
 
   const finishWorkout = async () => {
-    if (!session || !metrics || metrics.sets === 0) {
+    if (!session || session.status !== "in_progress" || cancelling || !metrics || metrics.sets === 0) {
       toast.error("Conclua pelo menos uma série antes de finalizar")
       return
     }
@@ -307,9 +308,11 @@ export function WorkoutTracker({
         notes: session.notes || "",
       })
       .eq("id", session.id)
+      .eq("user_id", user.id)
+      .eq("status", "in_progress")
       .select("*")
-      .single()
-    if (error) {
+      .maybeSingle()
+    if (error || !data) {
       toast.error("Não foi possível finalizar o treino")
       setFinishing(false)
       return
@@ -320,6 +323,37 @@ export function WorkoutTracker({
     await onCompleted(completedSession, photo)
     await onSessionChanged()
     setFinishing(false)
+  }
+
+  const cancelWorkout = async () => {
+    if (
+      !session ||
+      session.status !== "in_progress" ||
+      finishing ||
+      !window.confirm("Cancelar este treino? Todos os exercícios e séries preenchidos nesta sessão serão descartados.")
+    ) return
+
+    setCancelling(true)
+    setShowSummary(false)
+    const { data, error } = await supabase
+      .from("sessions")
+      .delete()
+      .eq("id", session.id)
+      .eq("user_id", user.id)
+      .eq("status", "in_progress")
+      .select("id")
+      .maybeSingle()
+    if (error || !data) {
+      toast.error("Não foi possível cancelar o treino")
+      setCancelling(false)
+      return
+    }
+    setSession(null)
+    setPhoto(null)
+    setRestRemaining(0)
+    toast.success("Treino cancelado")
+    await onSessionChanged()
+    setCancelling(false)
   }
 
   if (!session) {
@@ -491,6 +525,14 @@ export function WorkoutTracker({
         className="w-full py-3.5 rounded-xl bg-[#22a05e] text-black text-xs font-black uppercase"
       >
         Revisar e finalizar
+      </button>
+      <button
+        type="button"
+        onClick={cancelWorkout}
+        disabled={cancelling || finishing}
+        className="w-full rounded-xl border border-red-500/30 py-3 text-xs font-bold uppercase text-red-400 disabled:opacity-50"
+      >
+        {cancelling ? "Cancelando..." : "Cancelar treino"}
       </button>
 
       {showSummary && metrics && (
