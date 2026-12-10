@@ -1,5 +1,5 @@
 {
-  "description": "A social fitness app where users share workouts, follow athletes, discover profiles, and interact with posts through likes, comments, and sharing.",
+  "description": "Manage workouts, track body measurements and BMI, review or cancel sessions, and edit fitness posts in one app for a more personalized training experience.",
   "robots": {
     "index": false
   },
