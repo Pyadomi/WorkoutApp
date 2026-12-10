@@ -1,11 +1,12 @@
 import { useState } from "react"
-import type { KeyboardEvent, MouseEvent } from "react"
+import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react"
 import { toast } from "sonner"
 import {
   createPostComment,
   deletePost,
   sharePost,
   togglePostLike,
+  updatePost,
 } from "../social"
 import { Post, User } from "../types"
 import { Icons } from "./Icons"
@@ -29,6 +30,10 @@ export function PostCard({
 }: PostCardProps) {
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editCaption, setEditCaption] = useState(post.caption || "")
+  const [editPhoto, setEditPhoto] = useState<File | null>(null)
+  const [removePhoto, setRemovePhoto] = useState(false)
   const isOwner = post.user_id === currentUser.id
 
   const openFromCard = (
@@ -37,7 +42,9 @@ export function PostCard({
     if (!onOpen) return
     if (
       "target" in event &&
-      (event.target as HTMLElement).closest("button, input, a")
+      (event.target as HTMLElement).closest(
+        "button, input, textarea, select, label, a",
+      )
     ) {
       return
     }
@@ -109,6 +116,45 @@ export function PostCard({
     }
   }
 
+  const handleEditPhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null
+    event.target.value = ""
+    if (!file) return
+    if (
+      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      toast.error("Use uma imagem JPG, PNG ou WebP de até 5 MB")
+      return
+    }
+    setEditPhoto(file)
+    setRemovePhoto(false)
+  }
+
+  const handleEdit = async () => {
+    if (!isOwner || busy) return
+    setBusy(true)
+    try {
+      const updated = await updatePost(
+        post,
+        currentUser.id,
+        editCaption,
+        editPhoto,
+        removePhoto,
+      )
+      onPostUpdated(updated)
+      setEditing(false)
+      setEditPhoto(null)
+      setRemovePhoto(false)
+      toast.success("Publicação atualizada")
+    } catch (error: any) {
+      console.error("Error updating post:", error)
+      toast.error(error?.message || "Não foi possível atualizar a publicação")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <article
       onClick={openFromCard}
@@ -152,18 +198,90 @@ export function PostCard({
             {post.workout_name}
           </span>
           {isOwner && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={busy}
-              aria-label="Excluir publicação"
-              className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
-            >
-              <Icons.Trash />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditCaption(post.caption || "")
+                  setEditing((value) => !value)
+                  setEditPhoto(null)
+                  setRemovePhoto(false)
+                }}
+                disabled={busy}
+                aria-label="Editar publicação"
+                className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-zinc-800 hover:text-[#22a05e] disabled:opacity-50"
+              >
+                <Icons.Pencil />
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={busy}
+                aria-label="Excluir publicação"
+                className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+              >
+                <Icons.Trash />
+              </button>
+            </>
           )}
         </div>
       </div>
+
+      {editing && (
+        <div className="mb-3 space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/60 p-3">
+          <label className="block">
+            <span className="mb-1 block text-[9px] font-mono uppercase text-zinc-500">
+              Legenda
+            </span>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              value={editCaption}
+              onChange={(event) => setEditCaption(event.target.value)}
+              className="w-full resize-none rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-white outline-none focus:border-[#22a05e]"
+            />
+          </label>
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-700 px-3 py-2.5 text-xs text-zinc-300">
+            <Icons.Camera />
+            {editPhoto ? editPhoto.name : "Substituir foto"}
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={handleEditPhoto}
+            />
+          </label>
+          {post.photo && !editPhoto && (
+            <label className="flex items-center gap-2 text-xs text-zinc-400">
+              <input
+                type="checkbox"
+                checked={removePhoto}
+                onChange={(event) => setRemovePhoto(event.target.checked)}
+                className="accent-[#22a05e]"
+              />
+              Remover foto atual
+            </label>
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              disabled={busy}
+              className="flex-1 rounded-xl bg-zinc-800 py-2.5 text-[10px] font-bold text-zinc-300"
+            >
+              CANCELAR
+            </button>
+            <button
+              type="button"
+              onClick={handleEdit}
+              disabled={busy}
+              className="flex-1 rounded-xl bg-[#22a05e] py-2.5 text-[10px] font-black text-black disabled:opacity-50"
+            >
+              {busy ? "SALVANDO..." : "SALVAR"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {post.photo && (
         <button
