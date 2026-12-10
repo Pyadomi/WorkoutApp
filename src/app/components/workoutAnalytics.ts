@@ -1,0 +1,235 @@
+import type { Session, SessionExercise, SetData } from "./types"
+
+export interface ValidSet {
+  weight: number
+  reps: number
+  setNumber: number
+}
+
+export interface ExerciseEntry {
+  sessionId: string
+  date: Date
+  sessionName: string
+  sets: ValidSet[]
+  maxWeight: number
+  maxReps: number
+  totalReps: number
+  volume: number
+}
+
+export interface PerformanceRecord {
+  value: number
+  date: Date
+  previous: number | null
+}
+
+export interface ExerciseHistory {
+  key: string
+  exerciseId: string | null
+  name: string
+  entries: ExerciseEntry[]
+  maxWeight: PerformanceRecord | null
+  maxReps: PerformanceRecord | null
+}
+
+export interface WeeklyMetric {
+  key: string
+  label: string
+  start: Date
+  workouts: number
+  volume: number
+}
+
+export interface WeekComparison {
+  current: WeeklyMetric
+  previous: WeeklyMetric
+}
+
+export const completedSessions = (sessions: Session[]) =>
+  sessions.filter(
+    (session) =>
+      session.status === "completed" &&
+      session.completed &&
+      Boolean(session.completed_at),
+  )
+
+export const sessionDate = (session: Session) =>
+  new Date(session.completed_at || session.date || session.created_at)
+
+export const validSets = (exercise: SessionExercise): ValidSet[] =>
+  exercise.session_sets.flatMap((set) => {
+    const weight = Number(set.weight)
+    const reps = Number(set.reps)
+    if (
+      !set.completed ||
+      set.weight === null ||
+      set.weight === undefined ||
+      set.weight === "" ||
+      !Number.isFinite(weight) ||
+      weight < 0 ||
+      !Number.isInteger(reps) ||
+      reps <= 0
+    ) {
+      return []
+    }
+    return [
+      {
+        weight,
+        reps,
+        setNumber: set.set_number || 0,
+      },
+    ]
+  })
+
+export const sessionVolume = (session: Session) =>
+  session.session_exercises.reduce(
+    (total, exercise) =>
+      total +
+      validSets(exercise).reduce(
+        (exerciseTotal, set) => exerciseTotal + set.weight * set.reps,
+        0,
+      ),
+    0,
+  )
+
+export const exerciseVolume = (sets: ValidSet[]) =>
+  sets.reduce((total, set) => total + set.weight * set.reps, 0)
+
+const recordFor = (
+  entries: ExerciseEntry[],
+  field: "maxWeight" | "maxReps",
+) => {
+  const ordered = [...entries].sort(
+    (a, b) => a.date.getTime() - b.date.getTime(),
+  )
+  let best = -1
+  let record: PerformanceRecord | null = null
+  ordered.forEach((entry) => {
+    const value = entry[field]
+    if (value > best) {
+      record = {
+        value,
+        date: entry.date,
+        previous: best >= 0 ? best : null,
+      }
+      best = value
+    }
+  })
+  return record
+}
+
+export const buildExerciseHistories = (
+  sessions: Session[],
+): ExerciseHistory[] => {
+  const histories = new Map<string, {
+    exerciseId: string | null
+    name: string
+    entries: ExerciseEntry[]
+  }>()
+
+  completedSessions(sessions).forEach((session) => {
+    session.session_exercises.forEach((exercise) => {
+      const sets = validSets(exercise)
+      if (!sets.length) return
+
+      // Legacy exercises without a stable original id remain isolated rather
+      // than being merged by a potentially ambiguous display name.
+      const key = exercise.original_exercise_id
+        ? `exercise:${exercise.original_exercise_id}`
+        : `legacy:${exercise.id}`
+      const current = histories.get(key) || {
+        exerciseId: exercise.original_exercise_id || null,
+        name: exercise.exercise_name,
+        entries: [],
+      }
+      current.entries.push({
+        sessionId: session.id,
+        date: sessionDate(session),
+        sessionName: session.day_name_snapshot,
+        sets,
+        maxWeight: Math.max(...sets.map((set) => set.weight)),
+        maxReps: Math.max(...sets.map((set) => set.reps)),
+        totalReps: sets.reduce((sum, set) => sum + set.reps, 0),
+        volume: exerciseVolume(sets),
+      })
+      histories.set(key, current)
+    })
+  })
+
+  return Array.from(histories, ([key, history]) => {
+    const entries = history.entries.sort(
+      (a, b) => a.date.getTime() - b.date.getTime(),
+    )
+    return {
+      key,
+      ...history,
+      entries,
+      maxWeight: recordFor(entries, "maxWeight"),
+      maxReps: recordFor(entries, "maxReps"),
+    }
+  }).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+}
+
+export const startOfWeek = (date: Date) => {
+  const result = new Date(date)
+  result.setHours(0, 0, 0, 0)
+  const day = result.getDay()
+  result.setDate(result.getDate() - (day === 0 ? 6 : day - 1))
+  return result
+}
+
+const weekLabel = (start: Date) =>
+  start.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })
+
+const metricForWeek = (sessions: Session[], start: Date): WeeklyMetric => {
+  const end = new Date(start)
+  end.setDate(end.getDate() + 7)
+  const inWeek = completedSessions(sessions).filter((session) => {
+    const date = sessionDate(session)
+    return date >= start && date < end
+  })
+  return {
+    key: start.toISOString().slice(0, 10),
+    label: weekLabel(start),
+    start,
+    workouts: inWeek.length,
+    volume: inWeek.reduce((sum, session) => sum + sessionVolume(session), 0),
+  }
+}
+
+export const weeklyMetrics = (
+  sessions: Session[],
+  weeks: number,
+): WeeklyMetric[] => {
+  const current = startOfWeek(new Date())
+  return Array.from({ length: weeks }, (_, index) => {
+    const start = new Date(current)
+    start.setDate(start.getDate() - (weeks - index - 1) * 7)
+    return metricForWeek(sessions, start)
+  })
+}
+
+export const completedWeekComparison = (
+  sessions: Session[],
+): WeekComparison => {
+  const thisWeek = startOfWeek(new Date())
+  const currentStart = new Date(thisWeek)
+  currentStart.setDate(currentStart.getDate() - 7)
+  const previousStart = new Date(currentStart)
+  previousStart.setDate(previousStart.getDate() - 7)
+  return {
+    current: metricForWeek(sessions, currentStart),
+    previous: metricForWeek(sessions, previousStart),
+  }
+}
+
+export const percentDifference = (current: number, previous: number) =>
+  previous > 0 ? ((current - previous) / previous) * 100 : null
+
+export const completedSetCount = (session: Session) =>
+  session.session_exercises.reduce(
+    (count, exercise) =>
+      count +
+      exercise.session_sets.filter((set: SetData) => set.completed).length,
+    0,
+  )
