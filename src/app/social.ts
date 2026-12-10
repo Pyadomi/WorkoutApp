@@ -2,6 +2,35 @@ import { supabase } from "./supabaseClient"
 import { Post } from "./types"
 
 type StoredPost = Omit<Post, "likes" | "has_liked" | "comments">
+const MAX_POST_PHOTO_SIZE = 5 * 1024 * 1024
+const ALLOWED_POST_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"]
+
+const photoPath = (url: string, userId: string) => {
+  const marker = "/forge-photos/"
+  const path = decodeURIComponent(url.split(marker)[1]?.split("?")[0] || "")
+  return path.startsWith(`${userId}/`) ? path : ""
+}
+
+async function removePhotoIfUnused(
+  url: string,
+  userId: string,
+  postId: string,
+) {
+  const path = photoPath(url, userId)
+  if (!path) return
+  const { count, error } = await supabase
+    .from("posts")
+    .select("id", { count: "exact", head: true })
+    .eq("photo", url)
+    .neq("id", postId)
+  if (error) throw error
+  if (!count) {
+    const { error: removeError } = await supabase.storage
+      .from("forge-photos")
+      .remove([path])
+    if (removeError) throw removeError
+  }
+}
 
 async function hydratePosts(
   storedPosts: StoredPost[],
@@ -150,16 +179,88 @@ export async function deletePost(post: Post, currentUserId: string) {
 
   if (post.photo) {
     try {
-      const marker = "/forge-photos/"
-      const path = decodeURIComponent(
-        post.photo.split(marker)[1]?.split("?")[0] || "",
-      )
-      if (path.startsWith(`${currentUserId}/`)) {
-        await supabase.storage.from("forge-photos").remove([path])
-      }
+      await removePhotoIfUnused(post.photo, currentUserId, post.id)
     } catch (error) {
       console.warn("Post deleted, but its image could not be removed:", error)
     }
+  }
+}
+
+export async function updatePost(
+  post: Post,
+  currentUserId: string,
+  caption: string,
+  photoFile: File | null,
+  removePhoto: boolean,
+) {
+  if (post.user_id !== currentUserId) {
+    throw new Error("Você só pode editar suas próprias publicações")
+  }
+  const nextCaption = caption.trim()
+  if (nextCaption.length > 2000) {
+    throw new Error("A legenda deve ter no máximo 2000 caracteres")
+  }
+  if (
+    photoFile &&
+    (!ALLOWED_POST_PHOTO_TYPES.includes(photoFile.type) ||
+      photoFile.size > MAX_POST_PHOTO_SIZE)
+  ) {
+    throw new Error("Use uma imagem JPG, PNG ou WebP de até 5 MB")
+  }
+
+  let uploadedPath = ""
+  let nextPhoto = removePhoto ? "" : post.photo || ""
+  try {
+    if (photoFile) {
+      const extension =
+        photoFile.type === "image/png"
+          ? "png"
+          : photoFile.type === "image/webp"
+            ? "webp"
+            : "jpg"
+      uploadedPath = `${currentUserId}/posts/${crypto.randomUUID()}.${extension}`
+      const { error: uploadError } = await supabase.storage
+        .from("forge-photos")
+        .upload(uploadedPath, photoFile, {
+          contentType: photoFile.type,
+          cacheControl: "3600",
+        })
+      if (uploadError) throw uploadError
+      nextPhoto = supabase.storage
+        .from("forge-photos")
+        .getPublicUrl(uploadedPath).data.publicUrl
+    }
+
+    const { data, error } = await supabase
+      .from("posts")
+      .update({ caption: nextCaption, photo: nextPhoto })
+      .eq("id", post.id)
+      .eq("user_id", currentUserId)
+      .select("*")
+      .maybeSingle()
+    if (error) throw error
+    if (!data) throw new Error("Publicação não encontrada ou sem permissão")
+
+    if (post.photo && post.photo !== nextPhoto) {
+      try {
+        await removePhotoIfUnused(post.photo, currentUserId, post.id)
+      } catch (error) {
+        console.warn(
+          "Post updated, but its old image could not be removed:",
+          error,
+        )
+      }
+    }
+    return {
+      ...post,
+      caption: data.caption || "",
+      photo: data.photo || "",
+    }
+  } catch (error) {
+    if (uploadedPath) {
+      await supabase.storage.from("forge-photos").remove([uploadedPath])
+    }
+    throw error
   }
 }
 
