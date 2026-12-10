@@ -352,6 +352,37 @@ export default function WorkoutApp() {
     }
   }
 
+  const deleteWorkout = async (session: Session) => {
+    if (!user) return false
+    try {
+      const { data, error } = await supabase
+        .from("sessions")
+        .delete()
+        .eq("id", session.id)
+        .eq("user_id", user.id)
+        .eq("status", "completed")
+        .select("id")
+        .maybeSingle()
+      if (error) throw error
+      if (!data) throw new Error("Treino não encontrado ou sem permissão")
+
+      setWorkoutHistory((current) =>
+        current.filter((item) => item.id !== session.id),
+      )
+      setSessions((current) =>
+        Object.fromEntries(
+          Object.entries(current).filter(([, item]) => item.id !== session.id),
+        ),
+      )
+      toast.success("Treino excluído do histórico")
+      return true
+    } catch (error) {
+      console.error("Error deleting workout:", error)
+      toast.error("Não foi possível excluir o treino")
+      return false
+    }
+  }
+
   const getProgress = () => {
     if (!activeCycle) return { percent: 0, done: 0, total: 0 }
     const total = activeCycle.weeks * activeCycle.days.length
@@ -553,7 +584,10 @@ export default function WorkoutApp() {
           !postId &&
           !isSearch &&
           activeTab === "historico" && (
-            <WorkoutHistory sessions={workoutHistory} />
+            <WorkoutHistory
+              sessions={workoutHistory}
+              onDelete={deleteWorkout}
+            />
           )}
 
         {!profileUsername && !postId && !isSearch && activeTab === "fichas" && (
@@ -638,6 +672,13 @@ export default function WorkoutApp() {
                 console.error("Error refreshing feed after follow:", error)
               }
             }}
+            onPostUpdated={(updated) =>
+              setPosts((current) =>
+                current.map((item) =>
+                  item.id === updated.id ? updated : item,
+                ),
+              )
+            }
           />
         )}
 
@@ -662,6 +703,13 @@ export default function WorkoutApp() {
               )
               navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
             }}
+            onPostUpdated={(updated) =>
+              setPosts((current) =>
+                current.map((item) =>
+                  item.id === updated.id ? updated : item,
+                ),
+              )
+            }
           />
         )}
 

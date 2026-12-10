@@ -1,5 +1,6 @@
 import { useState } from "react"
 import type { Session } from "../types"
+import { Icons } from "./Icons"
 
 const durationLabel = (seconds?: number | null) => {
   if (!seconds) return "—"
@@ -8,9 +9,22 @@ const durationLabel = (seconds?: number | null) => {
   return hours ? `${hours}h ${minutes}min` : `${minutes} min`
 }
 
-export function WorkoutHistory({ sessions }: { sessions: Session[] }) {
+interface WorkoutHistoryProps {
+  sessions: Session[]
+  onDelete: (session: Session) => Promise<boolean>
+}
+
+export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
   const [selected, setSelected] = useState<Session | null>(null)
+  const [deletingId, setDeletingId] = useState("")
   const completed = sessions.filter((session) => session.status === "completed")
+
+  const deleteSession = async (session: Session) => {
+    if (!window.confirm("Excluir este treino do histórico? Exercícios e séries registrados também serão removidos. Publicações não serão afetadas.")) return
+    setDeletingId(session.id)
+    if (await onDelete(session)) setSelected(null)
+    setDeletingId("")
+  }
 
   if (selected) {
     const sets = selected.session_exercises.flatMap((exercise) => exercise.session_sets)
@@ -58,6 +72,15 @@ export function WorkoutHistory({ sessions }: { sessions: Session[] }) {
           </section>
         ))}
         {selected.notes && <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 text-xs text-zinc-400">{selected.notes}</div>}
+        <button
+          type="button"
+          disabled={deletingId === selected.id}
+          onClick={() => deleteSession(selected)}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 py-3 text-xs font-bold text-red-400 disabled:opacity-50"
+        >
+          <Icons.Trash />
+          {deletingId === selected.id ? "Excluindo..." : "Excluir do histórico"}
+        </button>
       </div>
     )
   }
@@ -75,12 +98,11 @@ export function WorkoutHistory({ sessions }: { sessions: Session[] }) {
       ) : completed.map((session) => {
         const completedSets = session.session_exercises.flatMap((exercise) => exercise.session_sets).filter((set) => set.completed)
         return (
-          <button
-            type="button"
+          <div
             key={session.id}
-            onClick={() => setSelected(session)}
             className="w-full text-left bg-zinc-950 border border-zinc-900 rounded-2xl p-4 hover:border-zinc-700 transition"
           >
+            <button type="button" onClick={() => setSelected(session)} className="w-full text-left">
             <div className="flex justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-white">{session.day_name_snapshot}</h3>
@@ -93,7 +115,17 @@ export function WorkoutHistory({ sessions }: { sessions: Session[] }) {
             <p className="text-[9px] text-[#22a05e] mt-3 font-mono">
               {session.session_exercises.length} exercícios • {completedSets.length} séries • {durationLabel(session.duration_seconds)}
             </p>
-          </button>
+            </button>
+            <button
+              type="button"
+              disabled={deletingId === session.id}
+              onClick={() => deleteSession(session)}
+              className="mt-3 flex items-center gap-1.5 text-[9px] font-bold uppercase text-red-400 disabled:opacity-50"
+            >
+              <Icons.Trash />
+              {deletingId === session.id ? "Excluindo..." : "Excluir"}
+            </button>
+          </div>
         )
       })}
     </div>

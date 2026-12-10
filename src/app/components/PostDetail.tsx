@@ -10,6 +10,7 @@ interface PostDetailProps {
   currentUser: User
   onBack: (post: Post | null) => void
   onDeleted: (postId: string, post: Post) => void
+  onPostUpdated: (post: Post) => void
 }
 
 export function PostDetail({
@@ -17,6 +18,7 @@ export function PostDetail({
   currentUser,
   onBack,
   onDeleted,
+  onPostUpdated,
 }: PostDetailProps) {
   const navigate = useNavigate()
   const [post, setPost] = useState<Post | null>(null)
@@ -87,7 +89,10 @@ export function PostDetail({
       <PostCard
         post={post}
         currentUser={currentUser}
-        onPostUpdated={setPost}
+        onPostUpdated={(updated) => {
+          setPost(updated)
+          onPostUpdated(updated)
+        }}
         onDeleted={(postId) => onDeleted(postId, post)}
         onOpenAuthor={() =>
           navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
