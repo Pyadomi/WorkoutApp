@@ -12,6 +12,7 @@ import { loadProfilePosts } from "../social"
 import { supabase } from "../supabaseClient"
 import { Post, User } from "../types"
 import { FollowButton } from "./FollowButton"
+import { BodyMetrics } from "./BodyMetrics"
 import { ConnectionType, FollowListDialog } from "./FollowListDialog"
 import { Icons } from "./Icons"
 import { PostCard } from "./PostCard"
@@ -23,6 +24,7 @@ interface ProfilePageProps {
   onCurrentUserUpdated: (user: User) => void
   onBack: () => void
   onFollowingChanged: () => void
+  onPostUpdated: (post: Post) => void
 }
 
 const PROFILE_FIELDS = "id,name,username,bio,avatar,created_at"
@@ -35,6 +37,7 @@ export function ProfilePage({
   onCurrentUserUpdated,
   onBack,
   onFollowingChanged,
+  onPostUpdated,
 }: ProfilePageProps) {
   const navigate = useNavigate()
   const [profile, setProfile] = useState<User | null>(null)
@@ -450,6 +453,8 @@ export function ProfilePage({
         </div>
       </section>
 
+      {isOwner && <BodyMetrics userId={currentUser.id} />}
+
       <section>
         <div className="mb-3 flex items-end justify-between">
           <div>
@@ -481,13 +486,14 @@ export function ProfilePage({
                 key={post.id}
                 post={post}
                 currentUser={currentUser}
-                onPostUpdated={(updated) =>
+                onPostUpdated={(updated) => {
                   setPosts((current) =>
                     current.map((item) =>
                       item.id === updated.id ? updated : item,
                     ),
                   )
-                }
+                  onPostUpdated(updated)
+                }}
                 onDeleted={(postId) =>
                   setPosts((current) =>
                     current.filter((item) => item.id !== postId),
