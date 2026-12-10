@@ -1,5 +1,5 @@
 {
-  "description": "Manage workouts, track body measurements and BMI, review or cancel sessions, and edit fitness posts in one app for a more personalized training experience.",
+  "description": "A workout tracking app that helps users monitor training progress, compare performance, review exercise records, and manage their profile and activity calendar.",
   "robots": {
     "index": false
   },
