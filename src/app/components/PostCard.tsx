@@ -74,6 +74,7 @@ export function PostCard({
         await createPostComment(post, currentUser.id, currentUser.name, text),
       )
       setComment("")
+      toast.success("Comentário publicado")
     } catch (error) {
       console.error("Error adding comment:", error)
       toast.error("Não foi possível publicar o comentário")
@@ -83,20 +84,25 @@ export function PostCard({
   }
 
   const handleShare = async () => {
+    if (busy) return
+    setBusy(true)
     try {
       const result = await sharePost(post)
       if (result === "copied") toast.success("Link da publicação copiado")
+      else toast.success("Link enviado para compartilhamento")
     } catch (error: any) {
       if (error?.name !== "AbortError") {
         console.error("Error sharing post:", error)
         toast.error("Não foi possível compartilhar a publicação")
       }
+    } finally {
+      setBusy(false)
     }
   }
 
   const handleDelete = async () => {
     if (
-      !isOwner ||
+      busy || !isOwner ||
       !window.confirm(
         "Excluir esta publicação? Curtidas e comentários também serão removidos.",
       )
@@ -146,10 +152,10 @@ export function PostCard({
       setEditing(false)
       setEditPhoto(null)
       setRemovePhoto(false)
-      toast.success("Publicação atualizada")
+      toast.success(editPhoto ? "Publicação atualizada com a nova foto" : removePhoto ? "Foto removida da publicação" : "Publicação atualizada")
     } catch (error: any) {
       console.error("Error updating post:", error)
-      toast.error(error?.message || "Não foi possível atualizar a publicação")
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a publicação")
     } finally {
       setBusy(false)
     }
@@ -157,6 +163,7 @@ export function PostCard({
 
   return (
     <article
+      aria-busy={busy}
       onClick={openFromCard}
       onKeyDown={openFromCard}
       tabIndex={onOpen ? 0 : undefined}
@@ -166,6 +173,7 @@ export function PostCard({
           : ""
       }`}
     >
+      {busy && <p role="status" className="mb-2 text-sm text-zinc-400">Aguarde…</p>}
       <div className="mb-3 flex items-center justify-between gap-3">
         <button
           type="button"
@@ -316,6 +324,7 @@ export function PostCard({
           disabled={busy}
           className="flex items-center gap-1.5 disabled:opacity-50"
           aria-label={post.has_liked ? "Remover curtida" : "Curtir"}
+          aria-pressed={post.has_liked}
         >
           <Icons.Heart filled={post.has_liked} />
           <span className="font-mono text-[11px] font-bold text-zinc-400">
@@ -331,6 +340,7 @@ export function PostCard({
         <button
           type="button"
           onClick={handleShare}
+          disabled={busy}
           className="ml-auto flex items-center gap-1.5 text-zinc-400 transition hover:text-[#22a05e]"
           aria-label="Compartilhar publicação"
         >

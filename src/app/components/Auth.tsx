@@ -1,48 +1,73 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { supabase } from '../supabaseClient';
 
 interface AuthProps {
-  onAuthSuccess: () => void;
+  recovery?: boolean;
+  linkError?: string;
+  onPasswordUpdated: () => void;
 }
 
-export function Auth({ onAuthSuccess }: AuthProps) {
-  const [isLogin, setIsLogin] = useState(true);
+export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
+  const [mode, setMode] = useState<'login' | 'signup' | 'request'>('login');
+  const isLogin = mode === 'login';
+  const isSignUp = !recovery && mode === 'signup';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [repeatPassword, setRepeatPassword] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(linkError || '');
   const [message, setMessage] = useState('');
+  const pending = useRef(false);
+
+  const changeMode = (next: typeof mode) => {
+    setMode(next);
+    setError('');
+    setMessage('');
+    setPassword('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (pending.current) return;
     setError('');
     setMessage('');
+    if (recovery && password !== repeatPassword) {
+      setError('As senhas não coincidem.');
+      return;
+    }
+    pending.current = true;
     setLoading(true);
 
     try {
-      if (isLogin) {
-        // Login
-        const { data, error: signInError } = await supabase.auth.signInWithPassword({
-          email,
+      const redirectTo = `${window.location.origin}${window.location.pathname}`;
+      if (recovery) {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        toast.success('Senha alterada com sucesso.');
+        onPasswordUpdated();
+      } else if (mode === 'request') {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+        if (error) throw error;
+        setMessage('Se houver uma conta para esse e-mail, você receberá um link para redefinir a senha. Confira a caixa de entrada e o spam.');
+      } else if (isLogin) {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
           password,
         });
 
         if (signInError) throw signInError;
-
-        if (data.user) {
-          onAuthSuccess();
-        }
       } else {
-        // Registro
         const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
           options: {
+            emailRedirectTo: redirectTo,
             data: {
-              name,
-              username,
+              name: name.trim(),
+              username: username.trim().toLowerCase(),
               bio: 'Foco constante e progressão contínua. ⚔️',
             },
           },
@@ -51,15 +76,32 @@ export function Auth({ onAuthSuccess }: AuthProps) {
         if (signUpError) throw signUpError;
 
         if (data.session) {
-          onAuthSuccess();
+          toast.success('Conta criada. Você já pode usar o app.');
+        } else if (data.user?.identities?.length === 0) {
+          changeMode('login');
+          setMessage('Não foi possível confirmar um novo cadastro. Tente entrar ou use a opção de recuperar a senha.');
         } else if (data.user) {
-          setMessage('Conta criada. Confirme o e-mail enviado antes de entrar.');
-          setIsLogin(true);
+          changeMode('login');
+          setMessage('Cadastro recebido. Enviamos um e-mail de confirmação. Confira a caixa de entrada e o spam e abra o link antes de entrar.');
+        } else {
+          throw new Error('No user returned');
         }
       }
-    } catch (err: any) {
-      setError(err.message || 'Erro ao autenticar');
+    } catch (err) {
+      const code = (err as { code?: string })?.code;
+      setError(
+        code === 'email_not_confirmed' ? 'Confirme seu e-mail antes de entrar. Confira a caixa de entrada e o spam.'
+        : code === 'invalid_credentials' ? 'E-mail ou senha incorretos.'
+        : code === 'weak_password' ? 'A senha não atende aos requisitos de segurança. Escolha uma senha mais forte.'
+        : code === 'same_password' ? 'Escolha uma senha diferente da atual.'
+        : code?.startsWith('over_') ? 'Muitas tentativas. Aguarde um pouco e tente novamente.'
+        : recovery ? 'Não foi possível alterar a senha. Verifique se o link ainda é válido.'
+        : mode === 'request' ? 'Não foi possível solicitar a recuperação. Tente novamente.'
+        : isLogin ? 'Não foi possível entrar. Tente novamente.'
+        : 'Não foi possível concluir o cadastro. Confira os dados e tente novamente.'
+      );
     } finally {
+      pending.current = false;
       setLoading(false);
     }
   };
@@ -88,9 +130,11 @@ export function Auth({ onAuthSuccess }: AuthProps) {
 
         {/* Form Card */}
         <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-6">
-          <div className="flex gap-2 mb-6">
+          {recovery ? <h2 className="mb-4 text-lg font-bold text-white">Defina uma nova senha</h2> : <div className="flex gap-2 mb-6">
             <button
-              onClick={() => setIsLogin(true)}
+              disabled={loading}
+              aria-pressed={isLogin}
+              onClick={() => changeMode('login')}
               className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${
                 isLogin
                   ? 'bg-[#22a05e] text-black'
@@ -100,43 +144,48 @@ export function Auth({ onAuthSuccess }: AuthProps) {
               Login
             </button>
             <button
-              onClick={() => setIsLogin(false)}
+              disabled={loading}
+              aria-pressed={isSignUp}
+              onClick={() => changeMode('signup')}
               className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${
-                !isLogin
+                isSignUp
                   ? 'bg-[#22a05e] text-black'
                   : 'bg-zinc-900 text-zinc-500 border border-zinc-800'
               }`}
             >
               Registro
             </button>
-          </div>
+          </div>}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            {!isLogin && (
+          <form onSubmit={handleSubmit} aria-busy={loading}>
+          <fieldset className="flex flex-col gap-4" disabled={loading}>
+            {isSignUp && (
               <>
                 <div>
-                  <label className="text-xs text-zinc-500 font-mono block mb-1.5">
+                  <label htmlFor="auth-name" className="text-sm text-zinc-400 font-mono block mb-1.5">
                     Nome Completo
                   </label>
                   <input
+                    id="auth-name"
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    required={!isLogin}
+                    required
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#22a05e] transition"
                     placeholder="Ex: João Silva"
                   />
                 </div>
 
                 <div>
-                  <label className="text-xs text-zinc-500 font-mono block mb-1.5">
+                  <label htmlFor="auth-username" className="text-sm text-zinc-400 font-mono block mb-1.5">
                     Username (@)
                   </label>
                   <input
+                    id="auth-username"
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    required={!isLogin}
+                    required
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#22a05e] transition font-mono"
                     placeholder="Ex: joao_silva"
                   />
@@ -144,11 +193,13 @@ export function Auth({ onAuthSuccess }: AuthProps) {
               </>
             )}
 
-            <div>
-              <label className="text-xs text-zinc-500 font-mono block mb-1.5">
+            {!recovery && <div>
+              <label htmlFor="auth-email" className="text-sm text-zinc-400 font-mono block mb-1.5">
                 Email
               </label>
               <input
+                id="auth-email"
+                autoComplete="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -156,13 +207,16 @@ export function Auth({ onAuthSuccess }: AuthProps) {
                 className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#22a05e] transition"
                 placeholder="seu@email.com"
               />
-            </div>
+            </div>}
 
-            <div>
-              <label className="text-xs text-zinc-500 font-mono block mb-1.5">
-                Senha
+            {(recovery || mode !== 'request') && <div>
+              <label htmlFor="auth-password" className="text-sm text-zinc-400 font-mono block mb-1.5">
+                {recovery ? 'Nova senha' : 'Senha'}
               </label>
               <input
+                id="auth-password"
+                autoComplete={recovery || isSignUp ? 'new-password' : 'current-password'}
+                minLength={recovery ? 6 : undefined}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -170,15 +224,22 @@ export function Auth({ onAuthSuccess }: AuthProps) {
                 className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#22a05e] transition"
                 placeholder="••••••••"
               />
-            </div>
+            </div>}
+            {recovery && <label className="text-sm text-zinc-400 font-mono">
+              Confirme a nova senha
+              <input type="password" required autoComplete="new-password" value={repeatPassword}
+                onChange={(event) => setRepeatPassword(event.target.value)}
+                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-white focus-visible:outline-[#22a05e]" />
+            </label>}
+            {!recovery && mode === 'request' && <p className="text-sm text-zinc-400">Informe seu e-mail para recuperar o acesso.</p>}
 
             {error && (
-              <div className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
+              <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
                 {error}
               </div>
             )}
             {message && (
-              <div className="bg-[#22a05e]/10 border border-[#22a05e]/20 rounded-xl px-4 py-3 text-sm text-[#58c98b]">
+              <div role="status" className="bg-[#22a05e]/10 border border-[#22a05e]/20 rounded-xl px-4 py-3 text-sm text-[#58c98b]">
                 {message}
               </div>
             )}
@@ -188,19 +249,20 @@ export function Auth({ onAuthSuccess }: AuthProps) {
               disabled={loading}
               className="w-full bg-[#22a05e] text-black font-black py-3.5 rounded-xl text-sm uppercase tracking-wider hover:bg-[#1b804b] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Carregando...' : isLogin ? 'Entrar' : 'Criar Conta'}
+              {loading ? 'Aguarde…' : recovery ? 'Salvar nova senha' : isLogin ? 'Entrar' : isSignUp ? 'Criar conta' : 'Solicitar link'}
             </button>
+          </fieldset>
           </form>
 
-          <p className="text-xs text-zinc-600 text-center mt-4 font-mono">
-            {isLogin ? 'Primeira vez? ' : 'Já tem conta? '}
+          {!recovery && !isSignUp && <p className="text-sm text-center mt-2 font-mono">
             <button
-              onClick={() => setIsLogin(!isLogin)}
-              className="text-[#22a05e] hover:underline"
+              disabled={loading}
+              onClick={() => changeMode(isLogin ? 'request' : 'login')}
+              className="min-h-11 text-[#58c98b] hover:underline"
             >
-              {isLogin ? 'Criar conta' : 'Fazer login'}
+              {isLogin ? 'Esqueci minha senha' : 'Voltar para o login'}
             </button>
-          </p>
+          </p>}
         </div>
 
         <p className="text-xs text-zinc-700 text-center mt-6 font-mono">

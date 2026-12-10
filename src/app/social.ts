@@ -109,12 +109,15 @@ export async function loadPost(postId: string, currentUserId: string) {
 
 export async function togglePostLike(post: Post, currentUserId: string) {
   if (post.has_liked) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("post_likes")
       .delete()
       .eq("post_id", post.id)
       .eq("user_id", currentUserId)
+      .select("post_id")
+      .maybeSingle()
     if (error) throw error
+    if (!data) throw new Error("Curtida não encontrada")
   } else {
     const { error } = await supabase
       .from("post_likes")
