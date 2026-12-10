@@ -22,14 +22,18 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
 
   const deleteSession = async (session: Session) => {
     if (
+      deletingId ||
       !window.confirm(
         "Excluir este treino do histórico? Exercícios e séries registrados também serão removidos. Publicações não serão afetadas.",
       )
     )
       return
     setDeletingId(session.id)
-    if (await onDelete(session)) setSelected(null)
-    setDeletingId("")
+    try {
+      if (await onDelete(session)) setSelected(null)
+    } finally {
+      setDeletingId("")
+    }
   }
 
   if (selected) {
@@ -131,7 +135,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
         )}
         <button
           type="button"
-          disabled={deletingId === selected.id}
+          disabled={Boolean(deletingId)}
           onClick={() => deleteSession(selected)}
           className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 py-3 text-xs font-bold text-red-400 disabled:opacity-50"
         >
@@ -197,7 +201,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
               </button>
               <button
                 type="button"
-                disabled={deletingId === session.id}
+                disabled={Boolean(deletingId)}
                 onClick={() => deleteSession(session)}
                 className="mt-3 flex items-center gap-1.5 text-[9px] font-bold uppercase text-red-400 disabled:opacity-50"
               >

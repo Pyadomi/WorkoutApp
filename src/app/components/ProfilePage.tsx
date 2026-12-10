@@ -54,6 +54,7 @@ export function ProfilePage({
     following_count: 0,
   })
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -67,6 +68,7 @@ export function ProfilePage({
 
   const loadProfile = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const { data: profileData, error: profileError } = await supabase
         .from("users")
@@ -111,7 +113,7 @@ export function ProfilePage({
       }
     } catch (error) {
       console.error("Error loading public profile:", error)
-      toast.error("Não foi possível carregar este perfil")
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -216,7 +218,7 @@ export function ProfilePage({
   }
 
   const saveProfile = async () => {
-    if (!profile || !isOwner) return
+    if (!profile || !isOwner || saving) return
     const name = draft.name.trim()
     const nextUsername = draft.username.trim().toLowerCase()
     const bio = draft.bio.trim()
@@ -238,6 +240,8 @@ export function ProfilePage({
     }
 
     setSaving(true)
+    let uploadedPath = ""
+    let profileSaved = false
     try {
       let avatar = profile.avatar || null
       if (avatarFile) {
@@ -255,6 +259,7 @@ export function ProfilePage({
             cacheControl: "3600",
           })
         if (uploadError) throw uploadError
+        uploadedPath = path
         avatar = supabase.storage.from("forge-photos").getPublicUrl(path)
           .data.publicUrl
       }
@@ -266,7 +271,14 @@ export function ProfilePage({
         .select(PROFILE_FIELDS)
         .single()
       if (error) throw error
+      profileSaved = true
+      const updated = data as User
+      setProfile(updated)
+      onCurrentUserUpdated({ ...currentUser, ...updated })
+      setAvatarFile(null)
+      setAvatarPreview("")
 
+      let metricsFailed = false
       if (hasBodyValues) {
         const { error: bodyError } = await supabase
           .from("user_body_metrics")
@@ -279,20 +291,20 @@ export function ProfilePage({
             },
             { onConflict: "user_id" },
           )
-        if (bodyError) throw bodyError
+        if (bodyError) {
+          console.error("Error saving body metrics:", bodyError)
+          metricsFailed = true
+        }
       }
 
-      const updated = data as User
-      setProfile(updated)
-      onCurrentUserUpdated({ ...currentUser, ...updated })
-      setAvatarFile(null)
-      setAvatarPreview("")
-      setEditing(false)
-      toast.success("Perfil atualizado")
+      if (metricsFailed) toast.warning("Perfil salvo, mas não foi possível atualizar as medidas corporais.")
+      else toast.success(hasBodyValues ? "Perfil e medidas corporais atualizados" : "Perfil atualizado")
+      if (!metricsFailed) setEditing(false)
       if (updated.username !== username) {
         navigate(`/profile/${updated.username}`, { replace: true })
       }
     } catch (error: any) {
+      if (uploadedPath && !profileSaved) await supabase.storage.from("forge-photos").remove([uploadedPath])
       console.error("Error updating profile:", error)
       toast.error(
         error?.code === "23505"
@@ -315,8 +327,17 @@ export function ProfilePage({
       input.style.opacity = "0"
       document.body.appendChild(input)
       input.select()
-      document.execCommand("copy")
+      let copied = false
+      try {
+        copied = document.execCommand("copy")
+      } catch {
+        // Some browsers deny clipboard access.
+      }
       input.remove()
+      if (!copied) {
+        toast.error("Não foi possível copiar o link. Copie o endereço no navegador.")
+        return
+      }
     }
     setCopied(true)
     toast.success("Link do perfil copiado")
@@ -325,22 +346,23 @@ export function ProfilePage({
 
   if (loading) {
     return (
-      <div className="space-y-4" aria-label="Carregando perfil">
+      <div className="space-y-4" role="status">
+        <p className="text-sm text-zinc-400">Carregando perfil…</p>
         <div className="h-56 animate-pulse rounded-2xl border border-zinc-900 bg-zinc-950" />
         <div className="h-40 animate-pulse rounded-2xl border border-zinc-900 bg-zinc-950" />
       </div>
     )
   }
 
-  if (!profile) {
+  if (!profile || loadError) {
     return (
       <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-8 text-center">
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-zinc-900 text-zinc-500">
           <Icons.User />
         </div>
-        <h2 className="font-black text-white">Perfil não encontrado</h2>
+        <h2 className="font-black text-white">{loadError ? "Não foi possível carregar este perfil" : "Perfil não encontrado"}</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          Confira o endereço e tente novamente.
+          {loadError ? "Verifique sua conexão e tente novamente." : "Confira o endereço e tente novamente."}
         </p>
         <button
           onClick={onBack}
@@ -348,6 +370,7 @@ export function ProfilePage({
         >
           Voltar ao app
         </button>
+        {loadError && <button className="min-h-11 px-4 text-sm font-bold text-[#58c98b]" onClick={loadProfile}>Tentar novamente</button>}
       </div>
     )
   }
@@ -374,6 +397,7 @@ export function ProfilePage({
               {isOwner && (
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setEditing((value) => !value)}
                   className="rounded-xl bg-[#22a05e] px-3 py-2 text-[10px] font-black text-black"
                 >
@@ -571,6 +595,15 @@ export function ProfilePage({
         </div>
       </section>
 
+      {isOwner && (
+        <button
+          type="button"
+          onClick={() => navigate("/alterar-senha")}
+          className="min-h-11 self-start rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-sm font-bold text-zinc-200 hover:text-[#58c98b] focus-visible:outline-2 focus-visible:outline-[#58c98b]"
+        >
+          Alterar senha
+        </button>
+      )}
       <ActivityCalendar profileId={profile.id} />
 
       <section>

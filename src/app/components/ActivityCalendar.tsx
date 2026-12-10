@@ -24,19 +24,22 @@ const intensityClass = (count: number) => {
 export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
   const [activity, setActivity] = useState<ActivityDay[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<ActivityDay | null>(null)
 
   useEffect(() => {
     let active = true
     const load = async () => {
       setLoading(true)
+      setLoadError(false)
       const { data, error } = await supabase.rpc("get_profile_activity", {
         profile_user_id: profileId,
       })
       if (!active) return
       if (error) {
         console.error("Error loading public activity:", error)
-        setActivity([])
+        setLoadError(true)
       } else {
         setActivity(
           (data || []).map((item: ActivityDay) => ({
@@ -51,7 +54,7 @@ export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
     return () => {
       active = false
     }
-  }, [profileId])
+  }, [profileId, attempt])
 
   const { weeks, total } = useMemo(() => {
     const counts = new Map(
@@ -103,13 +106,18 @@ export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
           </h3>
         </div>
         <p className="text-right font-mono text-[10px] text-zinc-400">
-          <strong className="block text-base text-white">{total}</strong>
+          <strong className="block text-base text-white">{loading || loadError ? "—" : total}</strong>
           treinos
         </p>
       </div>
 
       {loading ? (
-        <div className="mt-4 h-28 animate-pulse rounded-xl bg-zinc-900" />
+        <p role="status" className="mt-4 text-sm text-zinc-400">Carregando atividade…</p>
+      ) : loadError ? (
+        <div className="mt-4 text-sm text-zinc-300">
+          <p role="alert">Não foi possível carregar a atividade.</p>
+          <button className="min-h-11 font-bold text-[#58c98b]" onClick={() => setAttempt((n) => n + 1)}>Tentar novamente</button>
+        </div>
       ) : (
         <>
           <div className="mt-4 overflow-x-auto pb-2">

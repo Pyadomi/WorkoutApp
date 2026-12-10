@@ -541,6 +541,7 @@ export function WorkoutPlans({
                   <div className="flex shrink-0 gap-1">
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={() => startEditing(plan)}
                       className="px-2 py-1.5 rounded-lg bg-zinc-900 text-[9px] font-bold text-zinc-400"
                     >
@@ -548,10 +549,11 @@ export function WorkoutPlans({
                     </button>
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={async () => {
                         if (
                           window.confirm(
-                            `Excluir a ficha "${plan.name}"? O histórico de treinos será preservado.`,
+                            `Excluir a ficha "${plan.name}"? Esta ação não pode ser desfeita. O histórico de treinos será preservado.`,
                           )
                         ) {
                           await onDelete(plan.id)

@@ -12,6 +12,13 @@ const supabaseUrl =
 const supabaseAnonKey =
   import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || connectedPublicAnonKey
 
+const callbackFragment = new URLSearchParams(window.location.hash.slice(1))
+const callbackQuery = new URLSearchParams(window.location.search)
+export const authCallbackType = callbackFragment.get("type")
+export const hasAuthCallback = ["access_token", "code", "error", "error_code"].some(
+  (key) => callbackFragment.has(key) || callbackQuery.has(key),
+)
+
 declare global {
   var __workoutSupabaseClient: SupabaseClient | undefined
 }
@@ -24,25 +31,8 @@ if (import.meta.env.DEV) {
   globalThis.__workoutSupabaseClient = supabase
 }
 
-// Helper para obter o usuário atual
-export const getCurrentUser = async () => {
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-  if (error) {
-    if (error.name !== "AuthSessionMissingError") {
-      console.error("Error getting user:", error)
-    }
-    return null
-  }
-  return user
-}
-
 // Helper para sign out
 export const signOut = async () => {
   const { error } = await supabase.auth.signOut()
-  if (error) {
-    console.error("Error signing out:", error)
-  }
+  if (error) throw error
 }
