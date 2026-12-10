@@ -11,8 +11,8 @@ import {
 import { loadProfilePosts } from "../social"
 import { supabase } from "../supabaseClient"
 import { Post, User } from "../types"
+import { ActivityCalendar } from "./ActivityCalendar"
 import { FollowButton } from "./FollowButton"
-import { BodyMetrics } from "./BodyMetrics"
 import { ConnectionType, FollowListDialog } from "./FollowListDialog"
 import { Icons } from "./Icons"
 import { PostCard } from "./PostCard"
@@ -30,6 +30,13 @@ interface ProfilePageProps {
 const PROFILE_FIELDS = "id,name,username,bio,avatar,created_at"
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024
 const ALLOWED_AVATAR_TYPES = ["image/jpeg", "image/png", "image/webp"]
+
+const classifyBmi = (bmi: number) => {
+  if (bmi < 18.5) return "Abaixo do peso"
+  if (bmi < 25) return "Peso adequado"
+  if (bmi < 30) return "Sobrepeso"
+  return "Obesidade"
+}
 
 export function ProfilePage({
   username,
@@ -56,6 +63,7 @@ export function ProfilePage({
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
   const [avatarPreview, setAvatarPreview] = useState("")
   const [draft, setDraft] = useState({ name: "", username: "", bio: "" })
+  const [bodyDraft, setBodyDraft] = useState({ height: "", weight: "" })
 
   const loadProfile = useCallback(async () => {
     setLoading(true)
@@ -89,6 +97,18 @@ export function ProfilePage({
         username: loadedProfile.username,
         bio: loadedProfile.bio || "",
       })
+      if (profileData.id === currentUser.id) {
+        const { data: bodyMetrics, error: bodyError } = await supabase
+          .from("user_body_metrics")
+          .select("height_cm,weight_kg")
+          .eq("user_id", currentUser.id)
+          .maybeSingle()
+        if (bodyError) throw bodyError
+        setBodyDraft({
+          height: bodyMetrics ? String(bodyMetrics.height_cm) : "",
+          weight: bodyMetrics ? String(bodyMetrics.weight_kg) : "",
+        })
+      }
     } catch (error) {
       console.error("Error loading public profile:", error)
       toast.error("Não foi possível carregar este perfil")
@@ -109,6 +129,22 @@ export function ProfilePage({
   )
 
   const isOwner = profile?.id === currentUser.id
+  const bodyValues = {
+    height: Number(bodyDraft.height),
+    weight: Number(bodyDraft.weight),
+  }
+  const hasBodyValues = Boolean(bodyDraft.height || bodyDraft.weight)
+  const validBodyValues =
+    !hasBodyValues ||
+    (Boolean(bodyDraft.height && bodyDraft.weight) &&
+      bodyValues.height >= 80 &&
+      bodyValues.height <= 250 &&
+      bodyValues.weight >= 20 &&
+      bodyValues.weight <= 400)
+  const bmi =
+    hasBodyValues && validBodyValues
+      ? bodyValues.weight / Math.pow(bodyValues.height / 100, 2)
+      : null
 
   const refreshCounts = async () => {
     if (!profile) return
@@ -196,6 +232,10 @@ export function ProfilePage({
       toast.error("A biografia deve ter no máximo 160 caracteres")
       return
     }
+    if (!validBodyValues) {
+      toast.error("Informe altura entre 80 e 250 cm e peso entre 20 e 400 kg")
+      return
+    }
 
     setSaving(true)
     try {
@@ -226,6 +266,21 @@ export function ProfilePage({
         .select(PROFILE_FIELDS)
         .single()
       if (error) throw error
+
+      if (hasBodyValues) {
+        const { error: bodyError } = await supabase
+          .from("user_body_metrics")
+          .upsert(
+            {
+              user_id: currentUser.id,
+              height_cm: bodyValues.height,
+              weight_kg: bodyValues.weight,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "user_id" },
+          )
+        if (bodyError) throw bodyError
+      }
 
       const updated = data as User
       setProfile(updated)
@@ -408,6 +463,69 @@ export function ProfilePage({
                   {draft.bio.length}/160
                 </span>
               </label>
+              <div className="border-t border-zinc-800 pt-3">
+                <p className="font-mono text-[9px] font-bold uppercase text-[#22a05e]">
+                  Informações corporais privadas
+                </p>
+                <p className="mt-1 text-[10px] text-zinc-500">
+                  Altura e peso ficam visíveis apenas para você.
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <label>
+                    <span className="mb-1 block text-[10px] text-zinc-500">
+                      Altura (cm)
+                    </span>
+                    <input
+                      type="number"
+                      min="80"
+                      max="250"
+                      step="0.1"
+                      inputMode="decimal"
+                      value={bodyDraft.height}
+                      onChange={(event) =>
+                        setBodyDraft({
+                          ...bodyDraft,
+                          height: event.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-[#22a05e]"
+                    />
+                  </label>
+                  <label>
+                    <span className="mb-1 block text-[10px] text-zinc-500">
+                      Peso atual (kg)
+                    </span>
+                    <input
+                      type="number"
+                      min="20"
+                      max="400"
+                      step="0.1"
+                      inputMode="decimal"
+                      value={bodyDraft.weight}
+                      onChange={(event) =>
+                        setBodyDraft({
+                          ...bodyDraft,
+                          weight: event.target.value,
+                        })
+                      }
+                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2.5 text-sm text-white outline-none focus:border-[#22a05e]"
+                    />
+                  </label>
+                </div>
+                <div className="mt-3 flex items-center justify-between rounded-xl bg-zinc-900 p-3">
+                  <div>
+                    <p className="text-[9px] uppercase text-zinc-500">
+                      IMC calculado
+                    </p>
+                    <p className="text-lg font-black text-white">
+                      {bmi ? bmi.toFixed(1) : "—"}
+                    </p>
+                  </div>
+                  <p className="text-right text-xs font-bold text-[#22a05e]">
+                    {bmi ? classifyBmi(bmi) : "Preencha valores válidos"}
+                  </p>
+                </div>
+              </div>
               <button
                 type="button"
                 disabled={saving}
@@ -453,7 +571,7 @@ export function ProfilePage({
         </div>
       </section>
 
-      {isOwner && <BodyMetrics userId={currentUser.id} />}
+      <ActivityCalendar profileId={profile.id} />
 
       <section>
         <div className="mb-3 flex items-end justify-between">
