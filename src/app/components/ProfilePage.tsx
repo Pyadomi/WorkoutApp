@@ -595,6 +595,15 @@ export function ProfilePage({
         </div>
       </section>
 
+      {isOwner && (
+        <button
+          type="button"
+          onClick={() => navigate("/alterar-senha")}
+          className="min-h-11 self-start rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-sm font-bold text-zinc-200 hover:text-[#58c98b] focus-visible:outline-2 focus-visible:outline-[#58c98b]"
+        >
+          Alterar senha
+        </button>
+      )}
       <ActivityCalendar profileId={profile.id} />
 
       <section>

@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react"
 import { toast } from "sonner"
 import {
   createPostComment,
   deletePost,
+  deletePostComment,
   sharePost,
   togglePostLike,
   updatePost,
@@ -30,6 +31,8 @@ export function PostCard({
 }: PostCardProps) {
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
+  const deletingComment = useRef(false)
+  const commentInput = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
   const [editCaption, setEditCaption] = useState(post.caption || "")
   const [editPhoto, setEditPhoto] = useState<File | null>(null)
@@ -79,6 +82,23 @@ export function PostCard({
       console.error("Error adding comment:", error)
       toast.error("Não foi possível publicar o comentário")
     } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDeleteComment = async (item: Post["comments"][number]) => {
+    if (busy || deletingComment.current || item.author !== currentUser.id) return
+    if (!window.confirm("Excluir este comentário? Esta ação não pode ser desfeita.")) return
+    deletingComment.current = true
+    setBusy(true)
+    try {
+      onPostUpdated(await deletePostComment(post, item.id, currentUser.id))
+      toast.success("Comentário excluído")
+      commentInput.current?.focus()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir o comentário. Tente novamente.")
+    } finally {
+      deletingComment.current = false
       setBusy(false)
     }
   }
@@ -352,18 +372,31 @@ export function PostCard({
       {post.comments?.length > 0 && (
         <div className="mt-3 space-y-2">
           {post.comments.map((item) => (
-            <p key={item.id} className="text-[11px] text-zinc-400">
-              <span className="font-bold text-zinc-200">
-                {item.author_name}
-              </span>{" "}
-              {item.text}
-            </p>
+            <div key={item.id} className="flex items-center justify-between gap-2">
+              <p className="min-w-0 break-words text-sm text-zinc-400">
+                <span className="font-bold text-zinc-200">{item.author_name}</span>{" "}
+                {item.text}
+              </p>
+              {item.author === currentUser.id && (
+                <button
+                  type="button"
+                  aria-label={`Excluir comentário: ${item.text}`}
+                  disabled={busy}
+                  onClick={() => handleDeleteComment(item)}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-[#58c98b] disabled:opacity-50"
+                >
+                  <span aria-hidden="true"><Icons.Trash /></span>
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
 
       <div className="mt-3 flex gap-2">
         <input
+          ref={commentInput}
+          aria-label="Escreva um comentário"
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           onKeyDown={(event) => {

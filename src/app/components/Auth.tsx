@@ -3,18 +3,15 @@ import { toast } from 'sonner';
 import { supabase } from '../supabaseClient';
 
 interface AuthProps {
-  recovery?: boolean;
   linkError?: string;
-  onPasswordUpdated: () => void;
 }
 
-export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
+export function Auth({ linkError }: AuthProps) {
   const [mode, setMode] = useState<'login' | 'signup' | 'request'>('login');
   const isLogin = mode === 'login';
-  const isSignUp = !recovery && mode === 'signup';
+  const isSignUp = mode === 'signup';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [repeatPassword, setRepeatPassword] = useState('');
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
@@ -34,21 +31,13 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
     if (pending.current) return;
     setError('');
     setMessage('');
-    if (recovery && password !== repeatPassword) {
-      setError('As senhas não coincidem.');
-      return;
-    }
     pending.current = true;
     setLoading(true);
 
     try {
       const redirectTo = `${window.location.origin}${window.location.pathname}`;
-      if (recovery) {
-        const { error } = await supabase.auth.updateUser({ password });
-        if (error) throw error;
-        toast.success('Senha alterada com sucesso.');
-        onPasswordUpdated();
-      } else if (mode === 'request') {
+      // O Supabase consome o callback na URL base antes de o app abrir a rota por hash.
+      if (mode === 'request') {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
         if (error) throw error;
         setMessage('Se houver uma conta para esse e-mail, você receberá um link para redefinir a senha. Confira a caixa de entrada e o spam.');
@@ -93,9 +82,7 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
         code === 'email_not_confirmed' ? 'Confirme seu e-mail antes de entrar. Confira a caixa de entrada e o spam.'
         : code === 'invalid_credentials' ? 'E-mail ou senha incorretos.'
         : code === 'weak_password' ? 'A senha não atende aos requisitos de segurança. Escolha uma senha mais forte.'
-        : code === 'same_password' ? 'Escolha uma senha diferente da atual.'
         : code?.startsWith('over_') ? 'Muitas tentativas. Aguarde um pouco e tente novamente.'
-        : recovery ? 'Não foi possível alterar a senha. Verifique se o link ainda é válido.'
         : mode === 'request' ? 'Não foi possível solicitar a recuperação. Tente novamente.'
         : isLogin ? 'Não foi possível entrar. Tente novamente.'
         : 'Não foi possível concluir o cadastro. Confira os dados e tente novamente.'
@@ -130,7 +117,7 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
 
         {/* Form Card */}
         <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-6">
-          {recovery ? <h2 className="mb-4 text-lg font-bold text-white">Defina uma nova senha</h2> : <div className="flex gap-2 mb-6">
+          <div className="flex gap-2 mb-6">
             <button
               disabled={loading}
               aria-pressed={isLogin}
@@ -155,7 +142,7 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
             >
               Registro
             </button>
-          </div>}
+          </div>
 
           <form onSubmit={handleSubmit} aria-busy={loading}>
           <fieldset className="flex flex-col gap-4" disabled={loading}>
@@ -193,7 +180,7 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
               </>
             )}
 
-            {!recovery && <div>
+            <div>
               <label htmlFor="auth-email" className="text-sm text-zinc-400 font-mono block mb-1.5">
                 Email
               </label>
@@ -207,16 +194,15 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
                 className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#22a05e] transition"
                 placeholder="seu@email.com"
               />
-            </div>}
+            </div>
 
-            {(recovery || mode !== 'request') && <div>
+            {mode !== 'request' && <div>
               <label htmlFor="auth-password" className="text-sm text-zinc-400 font-mono block mb-1.5">
-                {recovery ? 'Nova senha' : 'Senha'}
+                Senha
               </label>
               <input
                 id="auth-password"
-                autoComplete={recovery || isSignUp ? 'new-password' : 'current-password'}
-                minLength={recovery ? 6 : undefined}
+                autoComplete={isSignUp ? 'new-password' : 'current-password'}
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -225,13 +211,7 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
                 placeholder="••••••••"
               />
             </div>}
-            {recovery && <label className="text-sm text-zinc-400 font-mono">
-              Confirme a nova senha
-              <input type="password" required autoComplete="new-password" value={repeatPassword}
-                onChange={(event) => setRepeatPassword(event.target.value)}
-                className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-white focus-visible:outline-[#22a05e]" />
-            </label>}
-            {!recovery && mode === 'request' && <p className="text-sm text-zinc-400">Informe seu e-mail para recuperar o acesso.</p>}
+            {mode === 'request' && <p className="text-sm text-zinc-400">Informe seu e-mail para recuperar o acesso.</p>}
 
             {error && (
               <div role="alert" className="bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
@@ -249,12 +229,12 @@ export function Auth({ recovery, linkError, onPasswordUpdated }: AuthProps) {
               disabled={loading}
               className="w-full bg-[#22a05e] text-black font-black py-3.5 rounded-xl text-sm uppercase tracking-wider hover:bg-[#1b804b] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Aguarde…' : recovery ? 'Salvar nova senha' : isLogin ? 'Entrar' : isSignUp ? 'Criar conta' : 'Solicitar link'}
+              {loading ? 'Aguarde…' : isLogin ? 'Entrar' : isSignUp ? 'Criar conta' : 'Solicitar link'}
             </button>
           </fieldset>
           </form>
 
-          {!recovery && !isSignUp && <p className="text-sm text-center mt-2 font-mono">
+          {!isSignUp && <p className="text-sm text-center mt-2 font-mono">
             <button
               disabled={loading}
               onClick={() => changeMode(isLogin ? 'request' : 'login')}

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react"
-import { useLocation, useNavigate, useMatch } from "react-router"
+import { Navigate, useLocation, useNavigate, useMatch } from "react-router"
 import { Auth } from "./components/Auth"
+import { ChangePassword } from "./components/ChangePassword"
 import { ProfilePage } from "./components/ProfilePage"
 import { PostCard } from "./components/PostCard"
 import { PostDetail } from "./components/PostDetail"
@@ -14,12 +15,15 @@ import { WorkoutPlans } from "./components/WorkoutPlans"
 import { WorkoutTracker } from "./components/WorkoutTracker"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
 
+const recoveryKey = "forge.pending-password-recovery"
+
 export default function WorkoutApp() {
   const navigate = useNavigate()
   const location = useLocation()
   const profileUsername = useMatch("/profile/:username")?.params.username
   const postId = useMatch("/post/:postId")?.params.postId
   const isSearch = location.pathname === "/search"
+  const isPasswordPage = location.pathname === "/alterar-senha"
   const activeTab = location.pathname === "/historico" ? "evolucao" : location.pathname.slice(1) || "hoje"
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(false)
@@ -60,6 +64,18 @@ export default function WorkoutApp() {
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (event === "PASSWORD_RECOVERY" && session) setRecovery(true)
+        try {
+          // Marca apenas a sessão já validada pelo Supabase, nunca o tipo vindo da URL.
+          if (event === "PASSWORD_RECOVERY" && session) {
+            sessionStorage.setItem(recoveryKey, session.user.id)
+          } else if (event === "INITIAL_SESSION" && session) {
+            if (sessionStorage.getItem(recoveryKey) === session.user.id) setRecovery(true)
+          } else if (!session) {
+            sessionStorage.removeItem(recoveryKey)
+          }
+        } catch {
+          // Sem storage, o fluxo continua enquanto a página estiver aberta.
+        }
         if (event === "SIGNED_IN" && session && confirmationPending) {
           confirmationPending = false
           toast.success("E-mail confirmado com sucesso.")
@@ -460,7 +476,7 @@ export default function WorkoutApp() {
 
   const progress = getProgress()
 
-  if (!authReady || (authId && !recovery && user?.id !== authId && !profileError)) {
+  if (!authReady || (authId && !recovery && !isPasswordPage && user?.id !== authId && !profileError)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#050505]">
         <div className="text-center" role="status">
@@ -471,8 +487,21 @@ export default function WorkoutApp() {
     )
   }
 
-  if (recovery || !authId) {
-    return <Auth key={recovery ? "recovery" : linkError || "auth"} recovery={recovery} linkError={recovery ? "" : linkError} onPasswordUpdated={() => setRecovery(false)} />
+  if (!authId) {
+    return <Auth key={linkError || "auth"} linkError={linkError} />
+  }
+  if (recovery && !isPasswordPage) return <Navigate to="/alterar-senha" replace />
+  if (isPasswordPage) {
+    return (
+      <ChangePassword
+        key={`${authId}:${recovery}`}
+        recovery={recovery}
+        onBack={() => navigate(
+          recovery || user?.id !== authId ? "/" : `/profile/${user.username}`,
+          { replace: true },
+        )}
+      />
+    )
   }
   if (!user || user.id !== authId) {
     return (
