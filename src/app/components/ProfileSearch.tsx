@@ -21,6 +21,7 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
 
   const search = async (event: FormEvent) => {
     event.preventDefault()
+    if (loading) return
     const term = query.trim()
     if (!term) {
       setResults([])
@@ -112,7 +113,7 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
             <button
               type="button"
               key={profile.id}
-              onClick={() => navigate(`/profile/${profile.username}`)}
+              onClick={() => navigate(`/profile/${profile.username}`, { state: { from: "/search" } })}
               className="flex w-full items-center gap-3 rounded-2xl border border-zinc-900 bg-zinc-950 p-3 text-left transition hover:border-zinc-800"
             >
               <ProfileAvatar profile={profile} />

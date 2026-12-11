@@ -346,13 +346,14 @@ export function WorkoutPlans({
                     placeholder="Nome do exercício"
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#22a05e]"
                   />
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <label>
                       <span className="text-[8px] text-zinc-500 uppercase">
                         Séries
                       </span>
                       <input
                         type="number"
+                        inputMode="numeric"
                         min={1}
                         max={20}
                         value={exercise.sets}
@@ -361,7 +362,7 @@ export function WorkoutPlans({
                             sets: Number(event.target.value) || 1,
                           })
                         }
-                        className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-2 text-xs text-white focus:outline-none focus:border-[#22a05e]"
+                        className="mt-1 min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-base text-white focus-visible:outline-[#58c98b]"
                       />
                     </label>
                     <label>
@@ -377,7 +378,7 @@ export function WorkoutPlans({
                         }
                         maxLength={20}
                         placeholder="8-12"
-                        className="mt-1 w-full bg-zinc-950 border border-zinc-800 rounded-lg px-2 py-2 text-xs text-white focus:outline-none focus:border-[#22a05e]"
+                        className="mt-1 min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2 text-base text-white focus-visible:outline-[#58c98b]"
                       />
                     </label>
                     <label>
@@ -541,6 +542,7 @@ export function WorkoutPlans({
                   <div className="flex shrink-0 gap-1">
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={() => startEditing(plan)}
                       className="px-2 py-1.5 rounded-lg bg-zinc-900 text-[9px] font-bold text-zinc-400"
                     >
@@ -548,10 +550,11 @@ export function WorkoutPlans({
                     </button>
                     <button
                       type="button"
+                      disabled={saving}
                       onClick={async () => {
                         if (
                           window.confirm(
-                            `Excluir a ficha "${plan.name}"? O histórico de treinos será preservado.`,
+                            `Excluir a ficha "${plan.name}"? Esta ação não pode ser desfeita. O histórico de treinos será preservado.`,
                           )
                         ) {
                           await onDelete(plan.id)

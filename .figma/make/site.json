@@ -1,5 +1,5 @@
 {
-  "description": "A workout tracking app that helps users monitor training progress, compare performance, review exercise records, and manage their profile and activity calendar.",
+  "description": "Ajuda praticantes de musculação a definir metas de carga por exercício e acompanhar seus melhores resultados em diferentes fichas de treino.",
   "robots": {
     "index": false
   },

@@ -1,27 +1,40 @@
-import { useState, useEffect } from "react"
-import { useLocation, useNavigate, useParams } from "react-router"
+import { useState, useEffect, useRef } from "react"
+import { Navigate, useLocation, useNavigate, useMatch } from "react-router"
 import { Auth } from "./components/Auth"
+import { ChangePassword } from "./components/ChangePassword"
 import { ProfilePage } from "./components/ProfilePage"
 import { PostCard } from "./components/PostCard"
 import { PostDetail } from "./components/PostDetail"
 import { ProfileSearch } from "./components/ProfileSearch"
-import { supabase, getCurrentUser, signOut } from "./supabaseClient"
+import { supabase, signOut, authCallbackType, hasAuthCallback } from "./supabaseClient"
 import { Icons } from "./components/Icons"
 import { User, Cycle, Session, Post } from "./types"
 import { loadFeedPosts } from "./social"
-import { toast, Toaster } from "sonner"
+import { toast } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
 import { WorkoutTracker } from "./components/WorkoutTracker"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
+import { BodyEvolution, PersonalGoals } from "./components/BodyEvolution"
+import { Home, TrendingUp } from "lucide-react"
+
+const recoveryKey = "forge.pending-password-recovery"
 
 export default function WorkoutApp() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { username: profileUsername, postId } = useParams()
+  const profileUsername = useMatch("/profile/:username")?.params.username
+  const postId = useMatch("/post/:postId")?.params.postId
   const isSearch = location.pathname === "/search"
+  const isPasswordPage = location.pathname === "/alterar-senha"
+  const activeTab = location.pathname === "/historico" ? "evolucao" : location.pathname.slice(1) || "hoje"
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState("hoje")
+  const [authReady, setAuthReady] = useState(false)
+  const [authId, setAuthId] = useState<string | null>(null)
+  const [profileError, setProfileError] = useState(false)
+  const [profileAttempt, setProfileAttempt] = useState(0)
+  const [signingOut, setSigningOut] = useState(false)
+  const [recovery, setRecovery] = useState(false)
+  const [linkError, setLinkError] = useState("")
 
   // Estados do app
   const [cycles, setCycles] = useState<Cycle[]>([])
@@ -32,25 +45,91 @@ export default function WorkoutApp() {
   const [workoutHistory, setWorkoutHistory] = useState<Session[]>([])
   const [posts, setPosts] = useState<Post[]>([])
   const [savingPlan, setSavingPlan] = useState(false)
+  const planPending = useRef(false)
+  const request = useRef(0)
+  const [dataStatus, setDataStatus] = useState({ training: "loading", feed: "loading" })
+  const [dataReady, setDataReady] = useState({ training: false, feed: false })
 
   // Verificar autenticação ao carregar
   useEffect(() => {
-    checkUser()
-
+    let active = true
+    let confirmationPending = authCallbackType === "signup" || authCallbackType === "email"
+    if (hasAuthCallback) {
+      void supabase.auth.initialize().then(({ error }) => {
+        if (!error || !active) return
+        confirmationPending = false
+        setLinkError("O link de e-mail expirou ou é inválido. Para redefinir a senha, solicite um novo link.")
+        window.history.replaceState(null, "", window.location.pathname)
+        navigate("/", { replace: true })
+      })
+    }
     const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (session?.user) {
-          await loadUserProfile(session.user.id)
-        } else {
-          setUser(null)
+      (event, session) => {
+        if (event === "PASSWORD_RECOVERY" && session) setRecovery(true)
+        try {
+          // Marca apenas a sessão já validada pelo Supabase, nunca o tipo vindo da URL.
+          if (event === "PASSWORD_RECOVERY" && session) {
+            sessionStorage.setItem(recoveryKey, session.user.id)
+          } else if (event === "INITIAL_SESSION" && session) {
+            if (sessionStorage.getItem(recoveryKey) === session.user.id) setRecovery(true)
+          } else if (!session) {
+            sessionStorage.removeItem(recoveryKey)
+          }
+        } catch {
+          // Sem storage, o fluxo continua enquanto a página estiver aberta.
         }
+        if (event === "SIGNED_IN" && session && confirmationPending) {
+          confirmationPending = false
+          toast.success("E-mail confirmado com sucesso.")
+        }
+        if (!session) setRecovery(false)
+        setAuthId(session?.user.id ?? null)
+        setAuthReady(true)
       },
     )
 
     return () => {
+      active = false
       authListener?.subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    setUser(null)
+    setProfileError(false)
+    setCycles([])
+    setActiveCycleId("")
+    setSessions({})
+    setWorkoutHistory([])
+    setPosts([])
+    setDataReady({ training: false, feed: false })
+    setDataStatus({ training: "loading", feed: "loading" })
+    if (authId) {
+      const load = async () => {
+        try {
+          const { data, error } = await supabase
+            .from("users")
+            .select("id,name,username,bio,avatar,created_at")
+            .eq("id", authId)
+            .maybeSingle()
+          if (error || !data) throw error || new Error("Perfil não encontrado")
+          if (!active) return
+          setUser(data as User)
+          await loadUserData(authId)
+        } catch (error) {
+          if (!active) return
+          console.error("Error loading profile:", error)
+          setProfileError(true)
+        }
+      }
+      void load()
+    }
+    return () => {
+      active = false
+      request.current++
+    }
+  }, [authId, profileAttempt])
 
   // Inicializar currentDayId quando o ciclo mudar
   useEffect(() => {
@@ -64,46 +143,27 @@ export default function WorkoutApp() {
     }
   }, [activeCycleId, cycles])
 
-  const checkUser = async () => {
-    try {
-      const authUser = await getCurrentUser()
-      if (authUser) {
-        await loadUserProfile(authUser.id)
-      }
-    } catch (error) {
-      console.error("Error checking user:", error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const loadUserProfile = async (userId: string) => {
-    try {
-      const { data: profile, error } = await supabase
-        .from("users")
-        .select("id,name,username,bio,avatar,created_at")
-        .eq("id", userId)
-        .maybeSingle()
-
-      if (error) {
-        throw error
-      }
-
-      if (!profile) {
-        throw new Error(
-          "Perfil não encontrado. Execute novamente o script SUPABASE_SETUP.sql.",
-        )
-      }
-
-      setUser(profile as User)
-      await loadUserData(userId)
-    } catch (error) {
-      console.error("Error loading profile:", error)
-      toast.error("Erro ao carregar perfil. Configure o banco de dados!")
-    }
-  }
-
   const loadUserData = async (userId: string) => {
+    const ticket = ++request.current
+    setDataStatus({ training: "loading", feed: "loading" })
+    await Promise.all([loadTraining(userId, ticket), loadFeed(userId, ticket)])
+  }
+
+  const loadFeed = async (userId: string, ticket: number) => {
+    try {
+      const next = await loadFeedPosts(userId)
+      if (ticket !== request.current) return
+      setPosts(next)
+      setDataReady((state) => ({ ...state, feed: true }))
+      setDataStatus((state) => ({ ...state, feed: "ready" }))
+    } catch (error) {
+      if (ticket !== request.current) return
+      console.error("Error loading feed:", error)
+      setDataStatus((state) => ({ ...state, feed: "error" }))
+    }
+  }
+
+  const loadTraining = async (userId: string, ticket: number) => {
     try {
       const { data: userCycles, error: cyclesError } = await supabase
         .from("cycles")
@@ -112,24 +172,25 @@ export default function WorkoutApp() {
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true })
 
-      if (cyclesError) {
-        console.error("Cycles error:", cyclesError)
-        toast.error("Execute o script SQL no Supabase!")
-        return
-      }
+      if (cyclesError) throw cyclesError
 
       const loadedCycles = userCycles as Cycle[] || []
       const selectedCycle =
         loadedCycles.find((cycle) => cycle.is_active) || loadedCycles[0]
-      setCycles(loadedCycles)
-      setActiveCycleId(selectedCycle?.id || "")
-
-      const { data: userSessions, error: sessionsError } = await supabase
-        .from("sessions")
-        .select("*, session_exercises(*, session_sets(*))")
-        .eq("user_id", userId)
-        .order("started_at", { ascending: false })
-      if (sessionsError) throw sessionsError
+      const userSessions: Session[] = []
+      for (let offset = 0;;) {
+        const { data, error } = await supabase.from("sessions")
+          .select("*, session_exercises(*, session_sets(*))")
+          .eq("user_id", userId)
+          .order("started_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + 199)
+        if (error) throw error
+        if (!data?.length || ticket !== request.current) break
+        userSessions.push(...data as Session[])
+        offset += data.length
+      }
+      if (ticket !== request.current) return
 
       const sessionsMap: Record<string, Session> = {}
       const normalizedSessions = (userSessions || []).map((session) => ({
@@ -158,32 +219,34 @@ export default function WorkoutApp() {
       })
       setSessions(sessionsMap)
       setWorkoutHistory(normalizedSessions)
-
-      setPosts(await loadFeedPosts(userId))
+      setCycles(loadedCycles)
+      setActiveCycleId(selectedCycle?.id || "")
+      setDataReady((state) => ({ ...state, training: true }))
+      setDataStatus((state) => ({ ...state, training: "ready" }))
     } catch (error) {
-      console.error("Error loading user data:", error)
-    }
-  }
-
-  const handleAuthSuccess = async () => {
-    const authUser = await getCurrentUser()
-    if (authUser) {
-      await loadUserProfile(authUser.id)
+      if (ticket !== request.current) return
+      console.error("Error loading training:", error)
+      setDataStatus((state) => ({ ...state, training: "error" }))
     }
   }
 
   const handleSignOut = async () => {
-    await signOut()
-    setUser(null)
-    setCycles([])
-    setSessions({})
-    setWorkoutHistory([])
-    setPosts([])
-    navigate("/")
+    if (signingOut) return
+    setSigningOut(true)
+    try {
+      await signOut()
+      navigate("/", { replace: true })
+      toast.success("Sessão encerrada.")
+    } catch {
+      toast.error("Não foi possível sair. Tente novamente.")
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   const savePlan = async (plan: Cycle) => {
-    if (!user) return false
+    if (!user || planPending.current) return false
+    planPending.current = true
     setSavingPlan(true)
     const existing = cycles.find((cycle) => cycle.id === plan.id)
     const isFirstPlan = cycles.length === 0
@@ -226,15 +289,18 @@ export default function WorkoutApp() {
       return true
     } catch (error) {
       console.error("Error saving plan:", error)
-      toast.error("Não foi possível salvar a ficha. Execute o SQL atualizado.")
+      toast.error("Não foi possível salvar a ficha. Tente novamente.")
       return false
     } finally {
+      planPending.current = false
       setSavingPlan(false)
     }
   }
 
   const activatePlan = async (planId: string) => {
-    if (!user || planId === activeCycleId) return true
+    if (!user || planPending.current) return false
+    if (planId === activeCycleId) return true
+    planPending.current = true
     setSavingPlan(true)
     try {
       const { error } = await supabase.rpc("activate_cycle", {
@@ -252,15 +318,17 @@ export default function WorkoutApp() {
       return true
     } catch (error) {
       console.error("Error activating plan:", error)
-      toast.error("Não foi possível ativar a ficha. Execute o SQL atualizado.")
+      toast.error("Não foi possível ativar a ficha. Tente novamente.")
       return false
     } finally {
+      planPending.current = false
       setSavingPlan(false)
     }
   }
 
   const deletePlan = async (planId: string) => {
-    if (!user) return false
+    if (!user || planPending.current) return false
+    planPending.current = true
     setSavingPlan(true)
     const deletingActivePlan = planId === activeCycleId
     const replacement = cycles.find((cycle) => cycle.id !== planId)
@@ -274,12 +342,14 @@ export default function WorkoutApp() {
         )
         if (activationError) throw activationError
       }
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("cycles")
         .delete()
         .eq("id", planId)
         .eq("user_id", user.id)
-      if (error) throw error
+        .select("id")
+        .maybeSingle()
+      if (error || !data) throw error || new Error("Ficha não encontrada")
 
       setCycles((current) =>
         current
@@ -301,8 +371,10 @@ export default function WorkoutApp() {
     } catch (error) {
       console.error("Error deleting plan:", error)
       toast.error("Não foi possível excluir a ficha")
+      if (deletingActivePlan && replacement) await loadUserData(user.id)
       return false
     } finally {
+      planPending.current = false
       setSavingPlan(false)
     }
   }
@@ -317,22 +389,22 @@ export default function WorkoutApp() {
     photoFile: File | null,
   ) => {
     if (!user) return
+    let uploadedPath = ""
     try {
       let photoUrl = ""
+      let photoFailed = false
       if (photoFile) {
-        if (photoFile.size > 5 * 1024 * 1024) {
-          toast.error("O treino foi salvo, mas a foto excede 5 MB")
-        } else {
-          const extension =
-            photoFile.name.split(".").pop()?.toLowerCase() || "jpg"
-          const path = `${user.id}/${crypto.randomUUID()}.${extension}`
+          const extension = photoFile.type === "image/png" ? "png" : photoFile.type === "image/webp" ? "webp" : "jpg"
+          const path = `${user.id}/posts/${crypto.randomUUID()}.${extension}`
           const { error: uploadError } = await supabase.storage
             .from("forge-photos")
             .upload(path, photoFile, { contentType: photoFile.type })
-          if (uploadError) throw uploadError
-          photoUrl = supabase.storage.from("forge-photos").getPublicUrl(path)
-            .data.publicUrl
-        }
+          if (uploadError) {
+            photoFailed = true
+          } else {
+            uploadedPath = path
+            photoUrl = supabase.storage.from("forge-photos").getPublicUrl(path).data.publicUrl
+          }
       }
       const { error: postError } = await supabase.from("posts").insert({
         user_id: user.id,
@@ -341,12 +413,14 @@ export default function WorkoutApp() {
         user_tag: `@${user.username}`,
         date: "Agora",
         workout_name: `${session.day_name_snapshot} (Semana ${session.week})`,
-        caption: session.notes || "Mais uma sessão finalizada!",
+        caption: "Mais uma sessão finalizada!",
         photo: photoUrl,
       })
       if (postError) throw postError
-      toast.success("Treino salvo no histórico e publicado")
+      if (photoFailed) toast.warning("Treino salvo e publicado sem foto. Você pode adicionar a foto ao editar a publicação.")
+      else toast.success("Treino salvo no histórico e publicado")
     } catch (error) {
+      if (uploadedPath) await supabase.storage.from("forge-photos").remove([uploadedPath])
       console.error("Error publishing completed workout:", error)
       toast.error("Treino salvo; não foi possível publicar no feed")
     }
@@ -411,25 +485,62 @@ export default function WorkoutApp() {
 
   const progress = getProgress()
 
-  if (loading) {
+  if (!authReady || (authId && !recovery && !isPasswordPage && user?.id !== authId && !profileError)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#050505]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#22a05e] mx-auto mb-4"></div>
-          <p className="text-zinc-500 text-sm font-mono">Carregando...</p>
+        <div className="text-center" role="status">
+          <div aria-hidden="true" className="motion-safe:animate-spin rounded-full h-12 w-12 border-b-2 border-[#22a05e] mx-auto mb-4"></div>
+          <p className="text-zinc-400 text-sm font-mono">{authId ? "Carregando seu perfil…" : "Verificando sessão…"}</p>
         </div>
       </div>
     )
   }
 
-  if (!user) {
-    return <Auth onAuthSuccess={handleAuthSuccess} />
+  if (!authId) {
+    return <Auth key={linkError || "auth"} linkError={linkError} />
   }
+  if (recovery && !isPasswordPage) return <Navigate to="/alterar-senha" replace />
+  if (isPasswordPage) {
+    return (
+      <ChangePassword
+        key={`${authId}:${recovery}`}
+        recovery={recovery}
+        onBack={() => navigate(
+          recovery || user?.id !== authId ? "/" : `/profile/${user.username}`,
+          { replace: true },
+        )}
+      />
+    )
+  }
+  if (!user || user.id !== authId) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#050505] p-4 text-sm text-zinc-200">
+        <p role="alert">Você entrou, mas não foi possível carregar seu perfil.</p>
+        <button className="min-h-11 rounded-xl bg-[#22a05e] px-4 font-bold text-black" onClick={() => setProfileAttempt((n) => n + 1)}>Tentar novamente</button>
+        <button className="min-h-11 px-4" disabled={signingOut} onClick={handleSignOut}>{signingOut ? "Saindo…" : "Sair"}</button>
+      </div>
+    )
+  }
+
+  const section = activeTab === "feed" ? "feed" : "training"
+  const showPrimary = !profileUsername && !postId && !isSearch
+  const showSection = showPrimary && dataReady[section]
+  const origin = (location.state as { from?: string } | null)?.from
+  const evolution = ["/evolucao", "/historico", "/peso", "/metas"].includes(location.pathname)
+  const workout = activeTab === "hoje" || activeTab === "fichas"
+  const trainingStatusVisible = ["hoje", "inicio", "fichas", "evolucao", "metas", "feed"].includes(activeTab)
+  const tabStyle = "flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b]"
+  const navigation = [
+    { label: "Início", path: "/inicio", active: activeTab === "inicio", icon: <Home size={18} /> },
+    { label: "Treinos", path: "/", active: workout, icon: <Icons.Dumbbell /> },
+    { label: "Evolução", path: "/evolucao", active: evolution, icon: <TrendingUp size={18} /> },
+    { label: "Social", path: "/feed", active: activeTab === "feed" || isSearch || !!postId, icon: <Icons.Rss /> },
+    { label: "Perfil", path: `/profile/${user.username}`, active: !!profileUsername, icon: <Icons.User /> },
+  ]
 
   return (
     <>
-      <Toaster position="top-center" />
-      <div className="min-h-screen flex flex-col gap-4 max-w-md mx-auto bg-[#050505] pb-24 px-4 pt-3">
+      <div className="mx-auto flex min-h-dvh max-w-4xl flex-col gap-4 bg-[#050505] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-8">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
           <div className="flex items-center gap-2">
@@ -448,17 +559,61 @@ export default function WorkoutApp() {
 
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl text-zinc-400 hover:text-red-400 transition text-xs"
+            disabled={signingOut}
+            className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-300 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-[#58c98b]"
           >
             <Icons.LogOut />
-            <span className="font-mono text-[10px]">SAIR</span>
+            <span className="font-mono text-[10px]">{signingOut ? "SAINDO…" : "SAIR"}</span>
           </button>
         </div>
 
+        <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 gap-0.5 border-t border-zinc-800 bg-zinc-950 px-[max(0.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:rounded-xl md:border md:p-1">
+          {navigation.map(({ label, path, active, icon }) => <button key={path} type="button" onClick={() => navigate(path)} aria-current={active ? "page" : undefined}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b] md:min-h-11 md:flex-row md:gap-2 ${active ? "bg-[#22a05e]/10 text-[#58c98b]" : "text-zinc-400 hover:bg-zinc-900"}`}>
+            <span aria-hidden="true">{icon}</span>{label}
+          </button>)}
+        </nav>
+        {workout && <nav aria-label="Treinos" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+          {[["/", "Executar treino"], ["/fichas", "Fichas"]].map(([path, label]) => <button key={path} className={`${tabStyle} ${location.pathname === path ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={location.pathname === path ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>)}
+        </nav>}
+        {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+          {[["/evolucao", "Desempenho"], ["/peso", "Peso corporal"], ["/metas", "Metas"]].map(([path, label]) => {
+            const selected = location.pathname === path || (path === "/evolucao" && location.pathname === "/historico")
+            return <button key={path} className={`${tabStyle} px-1 ${selected ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
+          })}
+        </nav>}
+        {activeTab === "inicio" && <section className="space-y-4">
+          <div><h2 className="break-words text-xl font-black text-white">Olá, {user.name}</h2><p className="mt-1 text-sm text-zinc-400">Continue de onde parou ou acompanhe seus resultados.</p></div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[["/", "Treino", activeCycle?.name || "Acesse sua ficha"], ["/historico", "Histórico", "Consulte os treinos registrados"], ["/metas", "Metas", "Acompanhe seus objetivos"]].map(([path, label, description]) =>
+              <button key={path} onClick={() => navigate(path)} className="min-h-16 min-w-0 break-words rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-left focus-visible:outline-2 focus-visible:outline-[#58c98b]">
+                <span className="block font-bold text-[#58c98b]">{label}</span><span className="text-sm text-zinc-300">{description}</span>
+              </button>)}
+          </div>
+        </section>}
+        {activeTab === "peso" && <BodyEvolution key={user.id} userId={user.id} />}
+        {activeTab === "metas" && <PersonalGoals key={user.id} userId={user.id} cycles={cycles} sessions={workoutHistory} trainingReady={dataReady.training} />}
+        {linkError && <p role="alert" className="rounded-xl border border-red-500/30 p-3 text-sm text-red-300">{linkError}</p>}
+        {showPrimary && dataStatus[section] !== "ready" && trainingStatusVisible && (
+          <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">
+            {dataStatus[section] === "loading" ? (
+              <p role="status">{dataReady[section] ? "Atualizando…" : section === "feed" ? "Carregando publicações…" : "Carregando fichas e treinos…"}</p>
+            ) : (
+              <>
+                <p role="alert">{section === "feed" ? "Não foi possível carregar as publicações." : "Não foi possível carregar fichas e treinos."} {dataReady[section] && "Os últimos dados carregados continuam disponíveis."}</p>
+                <button type="button" className="mt-2 min-h-11 rounded-xl bg-zinc-900 px-4 font-bold text-zinc-100" onClick={() => loadUserData(user.id)}>Tentar novamente</button>
+              </>
+            )}
+          </div>
+        )}
+        {showPrimary && !trainingStatusVisible && activeTab !== "peso" && (
+          <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">
+            <p>Página não encontrada.</p>
+            <button type="button" className="min-h-11 font-bold text-[#58c98b]" onClick={() => navigate("/", { replace: true })}>Voltar para Treinar</button>
+          </div>
+        )}
         {/* TAB: HOJE (Treino) */}
-        {!profileUsername &&
-          !postId &&
-          !isSearch &&
+        {showSection &&
           activeTab === "hoje" &&
           !currentDay && (
             <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-8 text-center">
@@ -473,7 +628,7 @@ export default function WorkoutApp() {
               </p>
               <button
                 type="button"
-                onClick={() => setActiveTab("fichas")}
+                onClick={() => navigate("/fichas")}
                 className="bg-[#22a05e] text-black px-4 py-2.5 rounded-xl text-[10px] font-black uppercase"
               >
                 Gerenciar fichas
@@ -481,9 +636,7 @@ export default function WorkoutApp() {
             </div>
           )}
 
-        {!profileUsername &&
-          !postId &&
-          !isSearch &&
+        {showSection &&
           activeTab === "hoje" &&
           currentDay && (
             <div className="flex flex-col gap-4">
@@ -524,7 +677,8 @@ export default function WorkoutApp() {
                         onClick={() =>
                           setCurrentWeek((w) => Math.max(1, w - 1))
                         }
-                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                        aria-label="Semana anterior"
+                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
                       >
                         ‹
                       </button>
@@ -537,7 +691,8 @@ export default function WorkoutApp() {
                             Math.min(activeCycle?.weeks || 8, w + 1),
                           )
                         }
-                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                        aria-label="Próxima semana"
+                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
                       >
                         ›
                       </button>
@@ -551,7 +706,8 @@ export default function WorkoutApp() {
                     <select
                       value={currentDayId}
                       onChange={(e) => setCurrentDayId(e.target.value)}
-                      className="w-full bg-zinc-900 text-zinc-300 font-bold border border-zinc-850 rounded text-xs py-1.5 px-2 focus:outline-none"
+                      aria-label="Divisão do treino"
+                      className="min-h-11 w-full rounded border border-zinc-800 bg-zinc-900 px-2 text-base font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
                     >
                       {activeCycle?.days.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -580,17 +736,17 @@ export default function WorkoutApp() {
             </div>
           )}
 
-        {!profileUsername &&
-          !postId &&
-          !isSearch &&
+        {showSection &&
           activeTab === "evolucao" && (
             <EvolutionDashboard
               sessions={workoutHistory}
               onDelete={deleteWorkout}
+              view={location.pathname === "/historico" ? "history" : "evolution"}
+              onViewChange={(view) => navigate(view === "history" ? "/historico" : "/evolucao")}
             />
           )}
 
-        {!profileUsername && !postId && !isSearch && activeTab === "fichas" && (
+        {showSection && activeTab === "fichas" && (
           <WorkoutPlans
             plans={cycles}
             activePlanId={activeCycleId}
@@ -602,9 +758,9 @@ export default function WorkoutApp() {
         )}
 
         {/* TAB: FEED */}
-        {activeTab === "feed" && !profileUsername && !postId && !isSearch && (
+        {showSection && activeTab === "feed" && (
           <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-black text-white uppercase font-mono">
                   Feed do Club
@@ -615,8 +771,8 @@ export default function WorkoutApp() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate("/search")}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-[10px] font-black text-zinc-300 transition hover:border-[#22a05e]/40 hover:text-[#22a05e]"
+                onClick={() => navigate("/search", { state: { from: "/feed" } })}
+                className="min-h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm font-bold text-zinc-300 hover:text-[#58c98b]"
               >
                 BUSCAR PERFIS
               </button>
@@ -647,10 +803,10 @@ export default function WorkoutApp() {
                     )
                   }
                   onOpen={() =>
-                    navigate(`/post/${post.id}`, { state: { from: "/" } })
+                    navigate(`/post/${post.id}`, { state: { from: "/feed" } })
                   }
                   onOpenAuthor={() =>
-                    navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
+                    navigate(`/profile/${post.user_tag.replace(/^@/, "")}`, { state: { from: "/feed" } })
                   }
                 />
               ))
@@ -661,16 +817,14 @@ export default function WorkoutApp() {
         {/* PERFIL INDIVIDUAL */}
         {profileUsername && (
           <ProfilePage
+            key={profileUsername}
             username={profileUsername}
             currentUser={user}
             onCurrentUserUpdated={setUser}
-            onBack={() => navigate("/")}
-            onFollowingChanged={async () => {
-              try {
-                setPosts(await loadFeedPosts(user.id))
-              } catch (error) {
-                console.error("Error refreshing feed after follow:", error)
-              }
+            onBack={() => navigate(origin || "/")}
+            onFollowingChanged={() => {
+              setDataStatus((state) => ({ ...state, feed: "loading" }))
+              void loadFeed(user.id, request.current)
             }}
             onPostUpdated={(updated) =>
               setPosts((current) =>
@@ -683,15 +837,15 @@ export default function WorkoutApp() {
         )}
 
         {isSearch && (
-          <ProfileSearch currentUser={user} onBack={() => navigate("/")} />
+          <ProfileSearch currentUser={user} onBack={() => navigate(origin || "/feed")} />
         )}
 
         {postId && (
           <PostDetail
+            key={postId}
             postId={postId}
             currentUser={user}
             onBack={(post) => {
-              const origin = (location.state as { from?: string } | null)?.from
               navigate(
                 origin ||
                   (post ? `/profile/${post.user_tag.replace(/^@/, "")}` : "/"),
@@ -701,7 +855,7 @@ export default function WorkoutApp() {
               setPosts((current) =>
                 current.filter((item) => item.id !== deletedId),
               )
-              navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
+              navigate(origin || `/profile/${post.user_tag.replace(/^@/, "")}`, { replace: true })
             }}
             onPostUpdated={(updated) =>
               setPosts((current) =>
@@ -713,70 +867,6 @@ export default function WorkoutApp() {
           />
         )}
 
-        {/* Bottom Navigation */}
-        <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-zinc-950/95 border-t border-zinc-900 py-3.5 px-4 flex justify-between items-center z-40 backdrop-blur-md">
-          <button
-            onClick={() => {
-              navigate("/")
-              setActiveTab("hoje")
-            }}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "hoje" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Dumbbell />
-            <span className="text-[8px] font-black font-mono">TREINAR</span>
-          </button>
-
-          <button
-            onClick={() => {
-              navigate("/")
-              setActiveTab("fichas")
-            }}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "fichas" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Clipboard />
-            <span className="text-[8px] font-black font-mono">FICHAS</span>
-          </button>
-
-          <button
-            onClick={() => {
-              navigate("/")
-              setActiveTab("evolucao")
-            }}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "evolucao" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Calendar />
-            <span className="text-[8px] font-black font-mono">EVOLUÇÃO</span>
-          </button>
-
-          <button
-            onClick={() => {
-              navigate("/")
-              setActiveTab("feed")
-            }}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "feed" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Rss />
-            <span className="text-[8px] font-black font-mono">FEED</span>
-          </button>
-
-          <button
-            onClick={() => navigate(`/profile/${user.username}`)}
-            className={`flex flex-col items-center gap-1 ${
-              profileUsername ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.User />
-            <span className="text-[8px] font-black font-mono">PERFIL</span>
-          </button>
-        </nav>
       </div>
     </>
   )

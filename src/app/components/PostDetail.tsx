@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router"
-import { toast } from "sonner"
 import { loadPost } from "../social"
 import { Post, User } from "../types"
 import { PostCard } from "./PostCard"
@@ -33,7 +32,6 @@ export function PostDetail({
     } catch (error) {
       console.error("Error loading post:", error)
       setFailed(true)
-      toast.error("Não foi possível carregar a publicação")
     } finally {
       setLoading(false)
     }
@@ -45,24 +43,25 @@ export function PostDetail({
 
   if (loading) {
     return (
-      <div className="h-80 animate-pulse rounded-2xl border border-zinc-900 bg-zinc-950" />
+      <div role="status" className="rounded-2xl border border-zinc-900 bg-zinc-950 p-5 text-sm text-zinc-400">Carregando publicação…</div>
     )
   }
 
   if (!post || failed) {
     return (
       <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-8 text-center">
-        <h2 className="font-black text-white">Publicação não encontrada</h2>
+        <h2 className="font-black text-white">{failed ? "Não foi possível carregar a publicação" : "Publicação não encontrada"}</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          Ela pode ter sido excluída ou estar indisponível.
+          {failed ? "Verifique sua conexão e tente novamente." : "Ela pode ter sido excluída ou estar indisponível."}
         </p>
         <button
           type="button"
-          onClick={() => navigate("/")}
+          onClick={() => onBack(null)}
           className="mt-5 rounded-xl bg-[#22a05e] px-4 py-2 text-xs font-black text-black"
         >
           Ir para o app
         </button>
+        {failed && <button className="min-h-11 px-4 text-sm font-bold text-[#58c98b]" onClick={load}>Tentar novamente</button>}
       </div>
     )
   }
@@ -95,7 +94,7 @@ export function PostDetail({
         }}
         onDeleted={(postId) => onDeleted(postId, post)}
         onOpenAuthor={() =>
-          navigate(`/profile/${post.user_tag.replace(/^@/, "")}`)
+          navigate(`/profile/${post.user_tag.replace(/^@/, "")}`, { state: { from: `/post/${post.id}` } })
         }
       />
     </div>

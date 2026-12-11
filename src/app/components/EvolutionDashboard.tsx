@@ -25,6 +25,8 @@ import { WorkoutHistory } from "./WorkoutHistory"
 interface EvolutionDashboardProps {
   sessions: Session[]
   onDelete: (session: Session) => Promise<boolean>
+  view: "evolution" | "history"
+  onViewChange: (view: "evolution" | "history") => void
 }
 
 const formatNumber = (value: number) =>
@@ -63,8 +65,9 @@ const Difference = ({
 export function EvolutionDashboard({
   sessions,
   onDelete,
+  view,
+  onViewChange,
 }: EvolutionDashboardProps) {
-  const [view, setView] = useState<"evolution" | "history">("evolution")
   const [period, setPeriod] = useState(12)
   const histories = useMemo(() => buildExerciseHistories(sessions), [sessions])
   const [selectedKey, setSelectedKey] = useState("")
@@ -120,8 +123,9 @@ export function EvolutionDashboard({
       <div className="grid grid-cols-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
         <button
           type="button"
-          onClick={() => setView("evolution")}
-          className={`rounded-lg py-2.5 text-[10px] font-black ${
+          onClick={() => onViewChange("evolution")}
+          aria-pressed={view === "evolution"}
+          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
             view === "evolution" ? "bg-[#22a05e] text-black" : "text-zinc-500"
           }`}
         >
@@ -129,8 +133,9 @@ export function EvolutionDashboard({
         </button>
         <button
           type="button"
-          onClick={() => setView("history")}
-          className={`rounded-lg py-2.5 text-[10px] font-black ${
+          onClick={() => onViewChange("history")}
+          aria-pressed={view === "history"}
+          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
             view === "history" ? "bg-[#22a05e] text-black" : "text-zinc-500"
           }`}
         >

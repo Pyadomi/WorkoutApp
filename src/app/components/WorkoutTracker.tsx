@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 import { supabase } from "../supabaseClient"
 import type { Cycle, Session, SessionExercise, SetData, User, WorkoutDay } from "../types"
@@ -53,6 +53,20 @@ export function WorkoutTracker({
   const [elapsed, setElapsed] = useState(0)
   const [restRemaining, setRestRemaining] = useState(0)
   const [photo, setPhoto] = useState<File | null>(null)
+  const changing = useRef(false)
+  const seriesPending = useRef(false)
+  const [updatingSeries, setUpdatingSeries] = useState(false)
+  const changeSeries = async (action: () => Promise<void>) => {
+    if (changing.current || seriesPending.current) return
+    seriesPending.current = true
+    setUpdatingSeries(true)
+    try {
+      await action()
+    } finally {
+      seriesPending.current = false
+      setUpdatingSeries(false)
+    }
+  }
 
   useEffect(() => {
     setSession(activeSession || null)
@@ -79,6 +93,8 @@ export function WorkoutTracker({
   const metrics = useMemo(() => (session ? metricsFor(session) : null), [session])
 
   const startWorkout = async () => {
+    if (changing.current) return
+    changing.current = true
     setStarting(true)
     let sessionId: string | null = null
     try {
@@ -148,8 +164,9 @@ export function WorkoutTracker({
     } catch (error) {
       if (sessionId) await supabase.from("sessions").delete().eq("id", sessionId)
       console.error("Error starting workout:", error)
-      toast.error("Não foi possível iniciar. Execute a migração do módulo 02.")
+      toast.error("Não foi possível iniciar o treino. Tente novamente.")
     } finally {
+      changing.current = false
       setStarting(false)
     }
   }
@@ -180,8 +197,8 @@ export function WorkoutTracker({
   }
 
   const saveSetValues = async (set: SetData) => {
-    const weight = set.weight === "" ? null : Number(set.weight)
-    const reps = set.reps === "" ? null : Number(set.reps)
+    const weight = set.weight == null || set.weight === "" ? null : Number(set.weight)
+    const reps = set.reps == null || set.reps === "" ? null : Number(set.reps)
     const { error } = await supabase
       .from("session_sets")
       .update({ weight, reps })
@@ -199,12 +216,14 @@ export function WorkoutTracker({
     const { error } = await supabase
       .from("session_sets")
       .update({
-        weight: set.weight === "" ? null : Number(set.weight),
-        reps: set.reps === "" ? null : Number(set.reps),
+        weight: set.weight == null || set.weight === "" ? null : Number(set.weight),
+        reps: set.reps == null || set.reps === "" ? null : Number(set.reps),
         completed,
         completed_at: completedAt,
       })
       .eq("id", set.id)
+      .select("id")
+      .single()
     if (error) {
       toast.error("Não foi possível atualizar a série")
       return
@@ -264,7 +283,7 @@ export function WorkoutTracker({
 
   const removeSet = async (exerciseId: string, set: SetData) => {
     if (set.completed) return
-    const { error } = await supabase.from("session_sets").delete().eq("id", set.id)
+    const { error } = await supabase.from("session_sets").delete().eq("id", set.id).select("id").single()
     if (error) {
       toast.error("Não foi possível remover a série")
       return
@@ -287,10 +306,12 @@ export function WorkoutTracker({
   }
 
   const finishWorkout = async () => {
+    if (changing.current || seriesPending.current) return
     if (!session || session.status !== "in_progress" || cancelling || !metrics || metrics.sets === 0) {
       toast.error("Conclua pelo menos uma série antes de finalizar")
       return
     }
+    changing.current = true
     setFinishing(true)
     const completedAt = new Date().toISOString()
     const duration = Math.max(
@@ -314,25 +335,34 @@ export function WorkoutTracker({
       .maybeSingle()
     if (error || !data) {
       toast.error("Não foi possível finalizar o treino")
+      changing.current = false
       setFinishing(false)
       return
     }
     const completedSession = { ...session, ...data } as Session
     setSession(completedSession)
     setShowSummary(false)
-    await onCompleted(completedSession, photo)
-    await onSessionChanged()
-    setFinishing(false)
+    try {
+      await onCompleted(completedSession, photo)
+      await onSessionChanged()
+      setSession(null)
+      setPhoto(null)
+      setRestRemaining(0)
+    } finally {
+      changing.current = false
+      setFinishing(false)
+    }
   }
 
   const cancelWorkout = async () => {
     if (
       !session ||
       session.status !== "in_progress" ||
-      finishing ||
+      changing.current || seriesPending.current ||
       !window.confirm("Cancelar este treino? Todos os exercícios e séries preenchidos nesta sessão serão descartados.")
     ) return
 
+    changing.current = true
     setCancelling(true)
     setShowSummary(false)
     const { data, error } = await supabase
@@ -345,6 +375,7 @@ export function WorkoutTracker({
       .maybeSingle()
     if (error || !data) {
       toast.error("Não foi possível cancelar o treino")
+      changing.current = false
       setCancelling(false)
       return
     }
@@ -353,7 +384,12 @@ export function WorkoutTracker({
     setRestRemaining(0)
     toast.success("Treino cancelado")
     await onSessionChanged()
+    changing.current = false
     setCancelling(false)
+  }
+
+  if (finishing && session?.status !== "in_progress") {
+    return <p role="status" className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">Treino salvo. Atualizando histórico e publicação…</p>
   }
 
   if (!session) {
@@ -385,7 +421,7 @@ export function WorkoutTracker({
         ))}
         <button
           type="button"
-          disabled={starting}
+          disabled={starting || cancelling || finishing}
           onClick={startWorkout}
           className="w-full py-3.5 rounded-xl bg-[#22a05e] text-black text-xs font-black uppercase disabled:opacity-50"
         >
@@ -397,6 +433,7 @@ export function WorkoutTracker({
 
   return (
     <div className="space-y-4">
+      {updatingSeries && <p role="status" className="text-sm text-zinc-400">Atualizando série…</p>}
       <div className="sticky top-2 z-30 bg-zinc-950/95 backdrop-blur border border-zinc-800 rounded-2xl p-3 flex items-center justify-between">
         <div>
           <p className="text-[9px] uppercase font-mono text-[#22a05e]">Treino em andamento</p>
@@ -432,45 +469,49 @@ export function WorkoutTracker({
             {exercise.notes && <p className="text-[10px] text-zinc-400 mt-2">{exercise.notes}</p>}
           </header>
           <div className="p-3 space-y-2">
-            <div className="grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 text-[8px] uppercase text-zinc-600 text-center font-mono">
+            <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-1.5 px-1.5 text-center font-mono text-sm text-zinc-400">
               <span>#</span><span>Carga kg</span><span>Reps</span><span>Feita</span>
             </div>
             {exercise.session_sets.map((set) => (
               <div
                 key={set.id}
-                className={`grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 items-center rounded-xl p-1.5 ${
+                className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-1.5 rounded-xl p-1.5 ${
                   set.completed ? "bg-[#22a05e]/10 border border-[#22a05e]/20" : "bg-zinc-900/50"
                 }`}
               >
                 <div className="text-center">
-                  <span className="text-[10px] font-bold text-zinc-500">{set.set_number}</span>
-                  {set.is_extra && <span className="block text-[7px] text-[#22a05e]">EXTRA</span>}
+                  <span className="text-sm font-bold text-zinc-300">{set.set_number}</span>
+                  {set.is_extra && <span title="Série extra" aria-label="Série extra" className="block text-xs text-[#58c98b]">+</span>}
                 </div>
                 <input
                   type="number"
                   min="0"
                   step="0.5"
                   inputMode="decimal"
+                  aria-label={`Carga em kg, série ${set.set_number} de ${exercise.exercise_name}`}
                   value={set.weight ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "weight", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-[#22a05e]"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
                 />
                 <input
                   type="number"
                   min="0"
                   inputMode="numeric"
+                  aria-label={`Repetições, série ${set.set_number} de ${exercise.exercise_name}`}
                   value={set.reps ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "reps", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-[#22a05e]"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
                 />
                 <button
                   type="button"
-                  onClick={() => toggleSet(exercise, set)}
+                  disabled={updatingSeries || cancelling || finishing}
+                  onClick={() => changeSeries(() => toggleSet(exercise, set))}
+                  aria-pressed={set.completed}
                   aria-label={set.completed ? "Reabrir série" : "Concluir série"}
-                  className={`h-9 w-9 rounded-lg flex items-center justify-center ${
-                    set.completed ? "bg-[#22a05e] text-black" : "bg-zinc-800 text-zinc-500"
+                  className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-[#58c98b] ${
+                    set.completed ? "bg-[#22a05e] text-black" : "bg-zinc-800 text-zinc-300"
                   }`}
                 >
                   <Icons.Check />
@@ -478,8 +519,9 @@ export function WorkoutTracker({
                 {set.is_extra && !set.completed && (
                   <button
                     type="button"
-                    onClick={() => removeSet(exercise.id, set)}
-                    className="col-start-4 text-red-400 flex justify-center py-1"
+                    disabled={updatingSeries || cancelling || finishing}
+                    onClick={() => changeSeries(() => removeSet(exercise.id, set))}
+                    className="col-start-4 flex h-11 w-11 items-center justify-center rounded-lg text-red-300 focus-visible:outline-[#58c98b]"
                     aria-label="Remover série extra"
                   >
                     <Icons.Trash />
@@ -489,8 +531,9 @@ export function WorkoutTracker({
             ))}
             <button
               type="button"
-              onClick={() => addExtraSet(exercise)}
-              className="w-full border border-dashed border-zinc-800 rounded-lg py-2 text-[9px] uppercase font-bold text-zinc-500 flex justify-center items-center gap-1"
+              disabled={updatingSeries || cancelling || finishing}
+              onClick={() => changeSeries(() => addExtraSet(exercise))}
+              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-zinc-700 text-sm font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
             >
               <Icons.Plus /> Série extra
             </button>
@@ -504,20 +547,32 @@ export function WorkoutTracker({
           value={session.notes || ""}
           onChange={(event) => setSession({ ...session, notes: event.target.value })}
           onBlur={async () => {
-            const { error } = await supabase.from("sessions").update({ notes: session.notes }).eq("id", session.id)
+            const { error } = await supabase.from("sessions").update({ notes: session.notes }).eq("id", session.id).eq("status", "in_progress")
             if (error) toast.error("Não foi possível salvar as observações")
           }}
-          placeholder="Observações do treino"
-          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#22a05e]"
+          aria-label="Observações privadas do treino"
+          placeholder="Observações privadas do treino"
+          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-base text-white focus-visible:outline-[#58c98b]"
         />
         <label className="flex items-center justify-center gap-2 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-400 cursor-pointer">
           <Icons.Camera /> {photo ? photo.name : "Foto opcional para o feed"}
-          <input type="file" accept="image/*" className="hidden" onChange={(event) => setPhoto(event.target.files?.[0] || null)} />
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ""
+            if (!file) return
+            if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+              toast.error("Use uma imagem JPG, PNG ou WebP de até 5 MB")
+              return
+            }
+            setPhoto(file)
+          }} />
         </label>
+        {photo && <button type="button" onClick={() => setPhoto(null)} className="min-h-11 text-sm text-zinc-300">Remover foto selecionada</button>}
       </div>
 
       <button
         type="button"
+        disabled={updatingSeries || cancelling || finishing}
         onClick={() => {
           if (!metrics?.sets) toast.error("Conclua pelo menos uma série")
           else setShowSummary(true)
@@ -529,15 +584,15 @@ export function WorkoutTracker({
       <button
         type="button"
         onClick={cancelWorkout}
-        disabled={cancelling || finishing}
+        disabled={updatingSeries || cancelling || finishing}
         className="w-full rounded-xl border border-red-500/30 py-3 text-xs font-bold uppercase text-red-400 disabled:opacity-50"
       >
         {cancelling ? "Cancelando..." : "Cancelar treino"}
       </button>
 
       {showSummary && metrics && (
-        <div className="fixed inset-0 z-50 bg-black/80 p-4 flex items-end sm:items-center justify-center">
-          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-5">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center">
+          <div className="max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
             <p className="text-[9px] text-[#22a05e] uppercase font-mono">Resumo do treino</p>
             <h2 className="text-xl font-black text-white mt-1">{session.day_name_snapshot}</h2>
             <p className="text-xs text-zinc-500">{session.cycle_name_snapshot}</p>
@@ -556,10 +611,10 @@ export function WorkoutTracker({
               ))}
             </div>
             <p className="text-[10px] text-zinc-500 mb-4">
-              Confirme para encerrar e salvar este registro no histórico.
+              Confirme para salvar no histórico e publicar no feed. As observações não serão publicadas.
             </p>
             <div className="flex gap-2">
-              <button onClick={() => setShowSummary(false)} className="flex-1 py-3 rounded-xl bg-zinc-900 text-zinc-300 text-xs font-bold">
+              <button disabled={finishing} onClick={() => setShowSummary(false)} className="flex-1 py-3 rounded-xl bg-zinc-900 text-zinc-300 text-xs font-bold">
                 Continuar
               </button>
               <button disabled={finishing} onClick={finishWorkout} className="flex-1 py-3 rounded-xl bg-[#22a05e] text-black text-xs font-black disabled:opacity-50">

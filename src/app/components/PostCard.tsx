@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from "react"
 import { toast } from "sonner"
 import {
   createPostComment,
   deletePost,
+  deletePostComment,
   sharePost,
   togglePostLike,
   updatePost,
@@ -30,6 +31,8 @@ export function PostCard({
 }: PostCardProps) {
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
+  const deletingComment = useRef(false)
+  const commentInput = useRef<HTMLInputElement>(null)
   const [editing, setEditing] = useState(false)
   const [editCaption, setEditCaption] = useState(post.caption || "")
   const [editPhoto, setEditPhoto] = useState<File | null>(null)
@@ -74,6 +77,7 @@ export function PostCard({
         await createPostComment(post, currentUser.id, currentUser.name, text),
       )
       setComment("")
+      toast.success("Comentário publicado")
     } catch (error) {
       console.error("Error adding comment:", error)
       toast.error("Não foi possível publicar o comentário")
@@ -82,21 +86,43 @@ export function PostCard({
     }
   }
 
+  const handleDeleteComment = async (item: Post["comments"][number]) => {
+    if (busy || deletingComment.current || item.author !== currentUser.id) return
+    if (!window.confirm("Excluir este comentário? Esta ação não pode ser desfeita.")) return
+    deletingComment.current = true
+    setBusy(true)
+    try {
+      onPostUpdated(await deletePostComment(post, item.id, currentUser.id))
+      toast.success("Comentário excluído")
+      commentInput.current?.focus()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível excluir o comentário. Tente novamente.")
+    } finally {
+      deletingComment.current = false
+      setBusy(false)
+    }
+  }
+
   const handleShare = async () => {
+    if (busy) return
+    setBusy(true)
     try {
       const result = await sharePost(post)
       if (result === "copied") toast.success("Link da publicação copiado")
+      else toast.success("Link enviado para compartilhamento")
     } catch (error: any) {
       if (error?.name !== "AbortError") {
         console.error("Error sharing post:", error)
         toast.error("Não foi possível compartilhar a publicação")
       }
+    } finally {
+      setBusy(false)
     }
   }
 
   const handleDelete = async () => {
     if (
-      !isOwner ||
+      busy || !isOwner ||
       !window.confirm(
         "Excluir esta publicação? Curtidas e comentários também serão removidos.",
       )
@@ -146,10 +172,10 @@ export function PostCard({
       setEditing(false)
       setEditPhoto(null)
       setRemovePhoto(false)
-      toast.success("Publicação atualizada")
+      toast.success(editPhoto ? "Publicação atualizada com a nova foto" : removePhoto ? "Foto removida da publicação" : "Publicação atualizada")
     } catch (error: any) {
       console.error("Error updating post:", error)
-      toast.error(error?.message || "Não foi possível atualizar a publicação")
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a publicação")
     } finally {
       setBusy(false)
     }
@@ -157,6 +183,7 @@ export function PostCard({
 
   return (
     <article
+      aria-busy={busy}
       onClick={openFromCard}
       onKeyDown={openFromCard}
       tabIndex={onOpen ? 0 : undefined}
@@ -166,6 +193,7 @@ export function PostCard({
           : ""
       }`}
     >
+      {busy && <p role="status" className="mb-2 text-sm text-zinc-400">Aguarde…</p>}
       <div className="mb-3 flex items-center justify-between gap-3">
         <button
           type="button"
@@ -314,8 +342,9 @@ export function PostCard({
           type="button"
           onClick={handleLike}
           disabled={busy}
-          className="flex items-center gap-1.5 disabled:opacity-50"
+          className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg focus-visible:outline-[#58c98b] disabled:opacity-50"
           aria-label={post.has_liked ? "Remover curtida" : "Curtir"}
+          aria-pressed={post.has_liked}
         >
           <Icons.Heart filled={post.has_liked} />
           <span className="font-mono text-[11px] font-bold text-zinc-400">
@@ -331,7 +360,8 @@ export function PostCard({
         <button
           type="button"
           onClick={handleShare}
-          className="ml-auto flex items-center gap-1.5 text-zinc-400 transition hover:text-[#22a05e]"
+          disabled={busy}
+          className="ml-auto flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-zinc-400 hover:text-[#58c98b] focus-visible:outline-[#58c98b]"
           aria-label="Compartilhar publicação"
         >
           <Icons.Share2 />
@@ -342,18 +372,31 @@ export function PostCard({
       {post.comments?.length > 0 && (
         <div className="mt-3 space-y-2">
           {post.comments.map((item) => (
-            <p key={item.id} className="text-[11px] text-zinc-400">
-              <span className="font-bold text-zinc-200">
-                {item.author_name}
-              </span>{" "}
-              {item.text}
-            </p>
+            <div key={item.id} className="flex items-center justify-between gap-2">
+              <p className="min-w-0 break-words text-sm text-zinc-400">
+                <span className="font-bold text-zinc-200">{item.author_name}</span>{" "}
+                {item.text}
+              </p>
+              {item.author === currentUser.id && (
+                <button
+                  type="button"
+                  aria-label={`Excluir comentário: ${item.text}`}
+                  disabled={busy}
+                  onClick={() => handleDeleteComment(item)}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-900 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-[#58c98b] disabled:opacity-50"
+                >
+                  <span aria-hidden="true"><Icons.Trash /></span>
+                </button>
+              )}
+            </div>
           ))}
         </div>
       )}
 
       <div className="mt-3 flex gap-2">
         <input
+          ref={commentInput}
+          aria-label="Escreva um comentário"
           value={comment}
           onChange={(event) => setComment(event.target.value)}
           onKeyDown={(event) => {
@@ -361,13 +404,13 @@ export function PostCard({
           }}
           maxLength={500}
           placeholder="Escreva um comentário"
-          className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-[#22a05e] focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-white focus-visible:outline-[#58c98b]"
         />
         <button
           type="button"
           onClick={handleComment}
           disabled={!comment.trim() || busy}
-          className="rounded-lg bg-[#22a05e] px-3 text-[10px] font-black uppercase text-black disabled:opacity-40"
+          className="min-h-11 rounded-lg bg-[#22a05e] px-3 text-sm font-bold text-black focus-visible:outline-[#58c98b] disabled:opacity-50"
         >
           Enviar
         </button>

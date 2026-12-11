@@ -109,12 +109,15 @@ export async function loadPost(postId: string, currentUserId: string) {
 
 export async function togglePostLike(post: Post, currentUserId: string) {
   if (post.has_liked) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("post_likes")
       .delete()
       .eq("post_id", post.id)
       .eq("user_id", currentUserId)
+      .select("post_id")
+      .maybeSingle()
     if (error) throw error
+    if (!data) throw new Error("Curtida não encontrada")
   } else {
     const { error } = await supabase
       .from("post_likes")
@@ -160,6 +163,23 @@ export async function createPostComment(
       },
     ],
   }
+}
+
+export async function deletePostComment(post: Post, commentId: string, currentUserId: string) {
+  if (!post.comments?.some((comment) => comment.id === commentId && comment.author === currentUserId)) {
+    throw new Error("Você só pode excluir seus próprios comentários.")
+  }
+  const { data, error } = await supabase
+    .from("post_comments")
+    .delete()
+    .eq("id", commentId)
+    .eq("post_id", post.id)
+    .eq("user_id", currentUserId)
+    .select("id")
+    .maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error("Comentário não encontrado ou sem permissão para excluir.")
+  return { ...post, comments: post.comments.filter((comment) => comment.id !== commentId) }
 }
 
 export async function deletePost(post: Post, currentUserId: string) {
