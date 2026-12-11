@@ -15,3 +15,5 @@ Pesagens e metas são privadas por RLS, com leitura e gravação vinculadas a `a
 3. Em `#/metas`, verificar ganho e perda de peso, primeira pesagem obrigatória, progresso regressivo, alvo alcançado, edição, conclusão, reabertura e exclusão. Criar metas de carga para exercícios homônimos em fichas diferentes, registrar séries válidas e inválidas e confirmar que a melhor carga não mistura exercícios. Excluir um treino e verificar o recálculo.
 4. Em 320–390 px, tablet e desktop, verificar navegação, teclado, rolagem, alvos de toque, gráficos e safe areas. Regressão: ficha, início/execução/conclusão do treino, histórico, perfil, seguidores, feed, comentários, autenticação e recuperação. Recarregar links diretos de todas as áreas.
 5. Em HTTPS, inspecionar o manifest e os ícones, adicionar à tela inicial e verificar a abertura em `#/inicio` em modo standalone nos navegadores que permitem instalação. Não há service worker ou cache offline de operações; a disponibilidade da instalação depende do navegador.
+
+Ajuste de validação e documentação.
