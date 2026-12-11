@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
-import { decimal, displayDate, exerciseTargets, goalProgress, loadEvolution, localDate, periods, periodStart, type Goal, type WeighIn } from "../bodyEvolution"
+import { decimal, displayDate, exerciseTargets, goalProgress, loadEvolution, localDate, periods, periodStart, resolveExerciseGoalKey, type Goal, type WeighIn } from "../bodyEvolution"
 import { supabase } from "../supabaseClient"
 import type { Cycle, Session } from "../types"
 
@@ -168,7 +168,7 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
   const open = (goal?: Goal) => {
     store.clearError()
     setValidation("")
-    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: goal?.exercise_key ?? "", target: goal ? String(goal.target_kg) : "" })
+    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: resolveExerciseGoalKey(goal?.exercise_key ?? null) ?? "", target: goal ? String(goal.target_kg) : "" })
   }
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -215,9 +215,10 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
         <h2 className="font-bold text-white">{done ? "Metas concluídas" : "Metas em andamento"}</h2>
         {!list.length && <p className={`${panel} text-sm text-zinc-400`}>{done ? "As metas que você concluir aparecerão aqui." : "Nenhuma meta em andamento. Crie uma meta de peso ou de carga para começar."}</p>}
         {list.map((goal) => {
-          const current = goal.kind === "weight" ? latest : exercises.find((item) => item.key === goal.exercise_key)?.best ?? null
+          const exercise = goal.kind === "load" ? exercises.find((item) => item.key === resolveExerciseGoalKey(goal.exercise_key)) : undefined
+          const current = goal.kind === "weight" ? latest : exercise?.best ?? null
           const { percent, reached } = goalProgress(goal, current)
-          const title = goal.kind === "weight" ? (Number(goal.target_kg) > Number(goal.initial_kg) ? "Ganhar peso" : "Perder peso") : goal.exercise_label
+          const title = goal.kind === "weight" ? (Number(goal.target_kg) > Number(goal.initial_kg) ? "Ganhar peso" : "Perder peso") : exercise?.label ?? goal.exercise_label
           return <article key={goal.id} className={panel}>
             <div className="flex flex-wrap items-start justify-between gap-2"><h3 className="min-w-0 break-words font-bold text-white">{title}</h3><span className="text-sm font-bold text-[#58c98b]">{reached ? "Alvo alcançado" : current === null ? "Sem registro" : `${percent}%`}</span></div>
             <p className="mt-1 text-sm text-zinc-400">{goal.kind === "weight" ? `Inicial: ${kg(goal.initial_kg)} · Atual: ${kg(current)}` : `Melhor carga: ${kg(current)}`} · Alvo: {kg(goal.target_kg)}</p>

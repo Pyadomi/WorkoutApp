@@ -1,6 +1,9 @@
 import { supabase } from "./supabaseClient"
-import type { Cycle, Session } from "./types"
-import { completedSessions, validSets } from "./workoutAnalytics"
+
+export {
+  exerciseTargets,
+  resolveExerciseGoalKey,
+} from "./exerciseTargets"
 
 export type WeighIn = { id: string; recorded_on: string; weight_kg: number; created_at: string }
 export type Goal = {
@@ -24,26 +27,6 @@ export function periodStart(period: string, now = new Date()) {
     start.setDate(Math.min(day, last))
   }
   return localDate(start)
-}
-
-// A name change on the same exercise ID may represent a different variation.
-// Legacy rows without an original ID are intentionally not merged by name.
-export function exerciseTargets(cycles: Cycle[], sessions: Session[]) {
-  const options = new Map<string, { key: string; label: string; best: number | null }>()
-  const put = (cycleId: string, dayId: string, id: string, name: string, context: string, load: number | null) => {
-    const key = JSON.stringify([cycleId, dayId, id, name.trim()])
-    const item = options.get(key)
-    options.set(key, { key, label: item?.label || `${name} · ${context}`, best: load === null ? item?.best ?? null : Math.max(item?.best ?? 0, load) })
-  }
-  cycles.forEach((cycle) => cycle.days.forEach((day) => day.exercises.forEach((exercise) =>
-    put(cycle.id, day.id, exercise.id, exercise.name, `${cycle.name} / ${day.name}`, null))))
-  completedSessions(sessions).forEach((session) => session.session_exercises.forEach((exercise) => {
-    if (!session.cycle_id || !session.day_id || !exercise.original_exercise_id) return
-    const sets = validSets(exercise)
-    put(session.cycle_id, session.day_id, exercise.original_exercise_id, exercise.exercise_name,
-      `${session.cycle_name_snapshot} / ${session.day_name_snapshot}`, sets.length ? Math.max(...sets.map((set) => set.weight)) : null)
-  }))
-  return [...options.values()].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"))
 }
 
 export function goalProgress(goal: Goal, current: number | null) {
