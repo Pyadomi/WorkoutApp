@@ -125,7 +125,7 @@ export function EvolutionDashboard({
           type="button"
           onClick={() => onViewChange("evolution")}
           aria-pressed={view === "evolution"}
-          className={`rounded-lg py-2.5 text-[10px] font-black ${
+          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
             view === "evolution" ? "bg-[#22a05e] text-black" : "text-zinc-500"
           }`}
         >
@@ -135,7 +135,7 @@ export function EvolutionDashboard({
           type="button"
           onClick={() => onViewChange("history")}
           aria-pressed={view === "history"}
-          className={`rounded-lg py-2.5 text-[10px] font-black ${
+          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
             view === "history" ? "bg-[#22a05e] text-black" : "text-zinc-500"
           }`}
         >

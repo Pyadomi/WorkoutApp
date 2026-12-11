@@ -342,7 +342,7 @@ export function PostCard({
           type="button"
           onClick={handleLike}
           disabled={busy}
-          className="flex items-center gap-1.5 disabled:opacity-50"
+          className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg focus-visible:outline-[#58c98b] disabled:opacity-50"
           aria-label={post.has_liked ? "Remover curtida" : "Curtir"}
           aria-pressed={post.has_liked}
         >
@@ -361,7 +361,7 @@ export function PostCard({
           type="button"
           onClick={handleShare}
           disabled={busy}
-          className="ml-auto flex items-center gap-1.5 text-zinc-400 transition hover:text-[#22a05e]"
+          className="ml-auto flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-zinc-400 hover:text-[#58c98b] focus-visible:outline-[#58c98b]"
           aria-label="Compartilhar publicação"
         >
           <Icons.Share2 />
@@ -404,13 +404,13 @@ export function PostCard({
           }}
           maxLength={500}
           placeholder="Escreva um comentário"
-          className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-white focus:border-[#22a05e] focus:outline-none"
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 text-base text-white focus-visible:outline-[#58c98b]"
         />
         <button
           type="button"
           onClick={handleComment}
           disabled={!comment.trim() || busy}
-          className="rounded-lg bg-[#22a05e] px-3 text-[10px] font-black uppercase text-black disabled:opacity-40"
+          className="min-h-11 rounded-lg bg-[#22a05e] px-3 text-sm font-bold text-black focus-visible:outline-[#58c98b] disabled:opacity-50"
         >
           Enviar
         </button>

@@ -136,7 +136,7 @@ export function FollowListDialog({
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="flex max-h-[78vh] w-full max-w-md flex-col rounded-t-3xl border border-zinc-800 bg-zinc-950 shadow-2xl sm:rounded-3xl">
+      <div className="flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-3xl border border-zinc-800 bg-zinc-950 pb-[env(safe-area-inset-bottom)] sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-zinc-900 px-5 py-4">
           <div>
             <p className="font-mono text-[9px] font-bold uppercase text-[#22a05e]">
@@ -153,13 +153,13 @@ export function FollowListDialog({
             type="button"
             onClick={onClose}
             aria-label="Fechar lista"
-            className="rounded-xl border border-zinc-800 bg-zinc-900 p-2 text-zinc-400"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
           >
             <Icons.Close />
           </button>
         </div>
 
-        <div className="min-h-40 overflow-y-auto p-3">
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-3">
           {loading ? (
             <div className="space-y-2">
               {[0, 1, 2].map((item) => (
