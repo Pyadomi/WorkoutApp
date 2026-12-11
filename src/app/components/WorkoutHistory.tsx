@@ -137,7 +137,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
           type="button"
           disabled={Boolean(deletingId)}
           onClick={() => deleteSession(selected)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 py-3 text-xs font-bold text-red-400 disabled:opacity-50"
+          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-red-500/30 px-2 text-sm font-bold text-red-300 focus-visible:outline-[#58c98b] disabled:opacity-50"
         >
           <Icons.Trash />
           {deletingId === selected.id ? "Excluindo..." : "Excluir do histórico"}
@@ -152,7 +152,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
         <h2 className="text-sm font-black text-white uppercase font-mono">
           Histórico
         </h2>
-        <p className="text-[10px] text-zinc-500">
+        <p className="text-sm text-zinc-400">
           Seus treinos salvos, do mais recente ao mais antigo
         </p>
       </div>
@@ -173,24 +173,24 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
               <button
                 type="button"
                 onClick={() => setSelected(session)}
-                className="w-full text-left"
+                className="min-h-11 w-full rounded-lg text-left focus-visible:outline-[#58c98b]"
               >
                 <div className="flex justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 break-words">
                     <h3 className="text-sm font-bold text-white">
                       {session.day_name_snapshot}
                     </h3>
-                    <p className="text-[10px] text-zinc-500 mt-1">
+                    <p className="mt-1 text-sm text-zinc-400">
                       {session.cycle_name_snapshot}
                     </p>
                   </div>
-                  <span className="text-[9px] text-zinc-500 font-mono">
+                  <span className="shrink-0 font-mono text-sm text-zinc-400">
                     {new Date(
                       session.completed_at || session.created_at,
                     ).toLocaleDateString("pt-BR")}
                   </span>
                 </div>
-                <p className="text-[9px] text-[#22a05e] mt-3 font-mono">
+                <p className="mt-3 font-mono text-sm text-[#58c98b]">
                   {session.session_exercises.length} exercícios •{" "}
                   {completedSets.length} séries •{" "}
                   {sessionVolume(session).toLocaleString("pt-BR", {
@@ -203,7 +203,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
                 type="button"
                 disabled={Boolean(deletingId)}
                 onClick={() => deleteSession(session)}
-                className="mt-3 flex items-center gap-1.5 text-[9px] font-bold uppercase text-red-400 disabled:opacity-50"
+                className="mt-2 flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-sm font-bold text-red-300 focus-visible:outline-[#58c98b] disabled:opacity-50"
               >
                 <Icons.Trash />
                 {deletingId === session.id ? "Excluindo..." : "Excluir"}

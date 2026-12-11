@@ -469,38 +469,40 @@ export function WorkoutTracker({
             {exercise.notes && <p className="text-[10px] text-zinc-400 mt-2">{exercise.notes}</p>}
           </header>
           <div className="p-3 space-y-2">
-            <div className="grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 text-[8px] uppercase text-zinc-600 text-center font-mono">
+            <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-1.5 px-1.5 text-center font-mono text-sm text-zinc-400">
               <span>#</span><span>Carga kg</span><span>Reps</span><span>Feita</span>
             </div>
             {exercise.session_sets.map((set) => (
               <div
                 key={set.id}
-                className={`grid grid-cols-[2rem_1fr_1fr_2.5rem] gap-2 items-center rounded-xl p-1.5 ${
+                className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-1.5 rounded-xl p-1.5 ${
                   set.completed ? "bg-[#22a05e]/10 border border-[#22a05e]/20" : "bg-zinc-900/50"
                 }`}
               >
                 <div className="text-center">
-                  <span className="text-[10px] font-bold text-zinc-500">{set.set_number}</span>
-                  {set.is_extra && <span className="block text-[7px] text-[#22a05e]">EXTRA</span>}
+                  <span className="text-sm font-bold text-zinc-300">{set.set_number}</span>
+                  {set.is_extra && <span title="Série extra" aria-label="Série extra" className="block text-xs text-[#58c98b]">+</span>}
                 </div>
                 <input
                   type="number"
                   min="0"
                   step="0.5"
                   inputMode="decimal"
+                  aria-label={`Carga em kg, série ${set.set_number} de ${exercise.exercise_name}`}
                   value={set.weight ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "weight", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-[#22a05e]"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
                 />
                 <input
                   type="number"
                   min="0"
                   inputMode="numeric"
+                  aria-label={`Repetições, série ${set.set_number} de ${exercise.exercise_name}`}
                   value={set.reps ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "reps", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg py-2 text-center text-sm font-mono text-white focus:outline-none focus:border-[#22a05e]"
+                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
                 />
                 <button
                   type="button"
@@ -508,8 +510,8 @@ export function WorkoutTracker({
                   onClick={() => changeSeries(() => toggleSet(exercise, set))}
                   aria-pressed={set.completed}
                   aria-label={set.completed ? "Reabrir série" : "Concluir série"}
-                  className={`h-9 w-9 rounded-lg flex items-center justify-center ${
-                    set.completed ? "bg-[#22a05e] text-black" : "bg-zinc-800 text-zinc-500"
+                  className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-[#58c98b] ${
+                    set.completed ? "bg-[#22a05e] text-black" : "bg-zinc-800 text-zinc-300"
                   }`}
                 >
                   <Icons.Check />
@@ -519,7 +521,7 @@ export function WorkoutTracker({
                     type="button"
                     disabled={updatingSeries || cancelling || finishing}
                     onClick={() => changeSeries(() => removeSet(exercise.id, set))}
-                    className="col-start-4 text-red-400 flex justify-center py-1"
+                    className="col-start-4 flex h-11 w-11 items-center justify-center rounded-lg text-red-300 focus-visible:outline-[#58c98b]"
                     aria-label="Remover série extra"
                   >
                     <Icons.Trash />
@@ -531,7 +533,7 @@ export function WorkoutTracker({
               type="button"
               disabled={updatingSeries || cancelling || finishing}
               onClick={() => changeSeries(() => addExtraSet(exercise))}
-              className="w-full border border-dashed border-zinc-800 rounded-lg py-2 text-[9px] uppercase font-bold text-zinc-500 flex justify-center items-center gap-1"
+              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-zinc-700 text-sm font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
             >
               <Icons.Plus /> Série extra
             </button>
@@ -550,7 +552,7 @@ export function WorkoutTracker({
           }}
           aria-label="Observações privadas do treino"
           placeholder="Observações privadas do treino"
-          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-[#22a05e]"
+          className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-base text-white focus-visible:outline-[#58c98b]"
         />
         <label className="flex items-center justify-center gap-2 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-400 cursor-pointer">
           <Icons.Camera /> {photo ? photo.name : "Foto opcional para o feed"}
@@ -589,8 +591,8 @@ export function WorkoutTracker({
       </button>
 
       {showSummary && metrics && (
-        <div className="fixed inset-0 z-50 bg-black/80 p-4 flex items-end sm:items-center justify-center">
-          <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-5">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center">
+          <div className="max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
             <p className="text-[9px] text-[#22a05e] uppercase font-mono">Resumo do treino</p>
             <h2 className="text-xl font-black text-white mt-1">{session.day_name_snapshot}</h2>
             <p className="text-xs text-zinc-500">{session.cycle_name_snapshot}</p>

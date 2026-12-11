@@ -14,6 +14,8 @@ import { toast } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
 import { WorkoutTracker } from "./components/WorkoutTracker"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
+import { BodyEvolution, PersonalGoals } from "./components/BodyEvolution"
+import { Home, TrendingUp } from "lucide-react"
 
 const recoveryKey = "forge.pending-password-recovery"
 
@@ -175,12 +177,19 @@ export default function WorkoutApp() {
       const loadedCycles = userCycles as Cycle[] || []
       const selectedCycle =
         loadedCycles.find((cycle) => cycle.is_active) || loadedCycles[0]
-      const { data: userSessions, error: sessionsError } = await supabase
-        .from("sessions")
-        .select("*, session_exercises(*, session_sets(*))")
-        .eq("user_id", userId)
-        .order("started_at", { ascending: false })
-      if (sessionsError) throw sessionsError
+      const userSessions: Session[] = []
+      for (let offset = 0;;) {
+        const { data, error } = await supabase.from("sessions")
+          .select("*, session_exercises(*, session_sets(*))")
+          .eq("user_id", userId)
+          .order("started_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + 199)
+        if (error) throw error
+        if (!data?.length || ticket !== request.current) break
+        userSessions.push(...data as Session[])
+        offset += data.length
+      }
       if (ticket !== request.current) return
 
       const sessionsMap: Record<string, Session> = {}
@@ -517,10 +526,21 @@ export default function WorkoutApp() {
   const showPrimary = !profileUsername && !postId && !isSearch
   const showSection = showPrimary && dataReady[section]
   const origin = (location.state as { from?: string } | null)?.from
+  const evolution = ["/evolucao", "/historico", "/peso", "/metas"].includes(location.pathname)
+  const workout = activeTab === "hoje" || activeTab === "fichas"
+  const trainingStatusVisible = ["hoje", "inicio", "fichas", "evolucao", "metas", "feed"].includes(activeTab)
+  const tabStyle = "flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b]"
+  const navigation = [
+    { label: "Início", path: "/inicio", active: activeTab === "inicio", icon: <Home size={18} /> },
+    { label: "Treinos", path: "/", active: workout, icon: <Icons.Dumbbell /> },
+    { label: "Evolução", path: "/evolucao", active: evolution, icon: <TrendingUp size={18} /> },
+    { label: "Social", path: "/feed", active: activeTab === "feed" || isSearch || !!postId, icon: <Icons.Rss /> },
+    { label: "Perfil", path: `/profile/${user.username}`, active: !!profileUsername, icon: <Icons.User /> },
+  ]
 
   return (
     <>
-      <div className="min-h-screen flex flex-col gap-4 max-w-md mx-auto bg-[#050505] pb-24 px-4 pt-3">
+      <div className="mx-auto flex min-h-dvh max-w-4xl flex-col gap-4 bg-[#050505] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-8">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
           <div className="flex items-center gap-2">
@@ -540,15 +560,41 @@ export default function WorkoutApp() {
           <button
             onClick={handleSignOut}
             disabled={signingOut}
-            className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-xl text-zinc-400 hover:text-red-400 transition text-xs"
+            className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-300 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-[#58c98b]"
           >
             <Icons.LogOut />
             <span className="font-mono text-[10px]">{signingOut ? "SAINDO…" : "SAIR"}</span>
           </button>
         </div>
 
+        <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 gap-0.5 border-t border-zinc-800 bg-zinc-950 px-[max(0.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:rounded-xl md:border md:p-1">
+          {navigation.map(({ label, path, active, icon }) => <button key={path} type="button" onClick={() => navigate(path)} aria-current={active ? "page" : undefined}
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b] md:min-h-11 md:flex-row md:gap-2 ${active ? "bg-[#22a05e]/10 text-[#58c98b]" : "text-zinc-400 hover:bg-zinc-900"}`}>
+            <span aria-hidden="true">{icon}</span>{label}
+          </button>)}
+        </nav>
+        {workout && <nav aria-label="Treinos" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+          {[["/", "Executar treino"], ["/fichas", "Fichas"]].map(([path, label]) => <button key={path} className={`${tabStyle} ${location.pathname === path ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={location.pathname === path ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>)}
+        </nav>}
+        {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+          {[["/evolucao", "Desempenho"], ["/peso", "Peso corporal"], ["/metas", "Metas"]].map(([path, label]) => {
+            const selected = location.pathname === path || (path === "/evolucao" && location.pathname === "/historico")
+            return <button key={path} className={`${tabStyle} px-1 ${selected ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
+          })}
+        </nav>}
+        {activeTab === "inicio" && <section className="space-y-4">
+          <div><h2 className="break-words text-xl font-black text-white">Olá, {user.name}</h2><p className="mt-1 text-sm text-zinc-400">Continue de onde parou ou acompanhe seus resultados.</p></div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            {[["/", "Treino", activeCycle?.name || "Acesse sua ficha"], ["/historico", "Histórico", "Consulte os treinos registrados"], ["/metas", "Metas", "Acompanhe seus objetivos"]].map(([path, label, description]) =>
+              <button key={path} onClick={() => navigate(path)} className="min-h-16 min-w-0 break-words rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-left focus-visible:outline-2 focus-visible:outline-[#58c98b]">
+                <span className="block font-bold text-[#58c98b]">{label}</span><span className="text-sm text-zinc-300">{description}</span>
+              </button>)}
+          </div>
+        </section>}
+        {activeTab === "peso" && <BodyEvolution key={user.id} userId={user.id} />}
+        {activeTab === "metas" && <PersonalGoals key={user.id} userId={user.id} cycles={cycles} sessions={workoutHistory} trainingReady={dataReady.training} />}
         {linkError && <p role="alert" className="rounded-xl border border-red-500/30 p-3 text-sm text-red-300">{linkError}</p>}
-        {showPrimary && dataStatus[section] !== "ready" && ["hoje", "fichas", "evolucao", "feed"].includes(activeTab) && (
+        {showPrimary && dataStatus[section] !== "ready" && trainingStatusVisible && (
           <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">
             {dataStatus[section] === "loading" ? (
               <p role="status">{dataReady[section] ? "Atualizando…" : section === "feed" ? "Carregando publicações…" : "Carregando fichas e treinos…"}</p>
@@ -560,7 +606,7 @@ export default function WorkoutApp() {
             )}
           </div>
         )}
-        {showPrimary && !["hoje", "fichas", "evolucao", "feed"].includes(activeTab) && (
+        {showPrimary && !trainingStatusVisible && activeTab !== "peso" && (
           <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">
             <p>Página não encontrada.</p>
             <button type="button" className="min-h-11 font-bold text-[#58c98b]" onClick={() => navigate("/", { replace: true })}>Voltar para Treinar</button>
@@ -631,7 +677,8 @@ export default function WorkoutApp() {
                         onClick={() =>
                           setCurrentWeek((w) => Math.max(1, w - 1))
                         }
-                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                        aria-label="Semana anterior"
+                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
                       >
                         ‹
                       </button>
@@ -644,7 +691,8 @@ export default function WorkoutApp() {
                             Math.min(activeCycle?.weeks || 8, w + 1),
                           )
                         }
-                        className="p-1 bg-zinc-900 border border-zinc-850 rounded text-zinc-400"
+                        aria-label="Próxima semana"
+                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
                       >
                         ›
                       </button>
@@ -658,7 +706,8 @@ export default function WorkoutApp() {
                     <select
                       value={currentDayId}
                       onChange={(e) => setCurrentDayId(e.target.value)}
-                      className="w-full bg-zinc-900 text-zinc-300 font-bold border border-zinc-850 rounded text-xs py-1.5 px-2 focus:outline-none"
+                      aria-label="Divisão do treino"
+                      className="min-h-11 w-full rounded border border-zinc-800 bg-zinc-900 px-2 text-base font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
                     >
                       {activeCycle?.days.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -711,7 +760,7 @@ export default function WorkoutApp() {
         {/* TAB: FEED */}
         {showSection && activeTab === "feed" && (
           <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-sm font-black text-white uppercase font-mono">
                   Feed do Club
@@ -723,7 +772,7 @@ export default function WorkoutApp() {
               <button
                 type="button"
                 onClick={() => navigate("/search", { state: { from: "/feed" } })}
-                className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-[10px] font-black text-zinc-300 transition hover:border-[#22a05e]/40 hover:text-[#22a05e]"
+                className="min-h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm font-bold text-zinc-300 hover:text-[#58c98b]"
               >
                 BUSCAR PERFIS
               </button>
@@ -818,63 +867,6 @@ export default function WorkoutApp() {
           />
         )}
 
-        {/* Bottom Navigation */}
-        <nav className="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-zinc-950/95 border-t border-zinc-900 py-3.5 px-4 flex justify-between items-center z-40 backdrop-blur-md">
-          <button
-            onClick={() => navigate("/")}
-            aria-current={activeTab === "hoje" ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "hoje" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Dumbbell />
-            <span className="text-[8px] font-black font-mono">TREINAR</span>
-          </button>
-
-          <button
-            onClick={() => navigate("/fichas")}
-            aria-current={activeTab === "fichas" ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "fichas" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Clipboard />
-            <span className="text-[8px] font-black font-mono">FICHAS</span>
-          </button>
-
-          <button
-            onClick={() => navigate("/evolucao")}
-            aria-current={activeTab === "evolucao" ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "evolucao" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Calendar />
-            <span className="text-[8px] font-black font-mono">EVOLUÇÃO</span>
-          </button>
-
-          <button
-            onClick={() => navigate("/feed")}
-            aria-current={activeTab === "feed" ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 ${
-              activeTab === "feed" ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.Rss />
-            <span className="text-[8px] font-black font-mono">FEED</span>
-          </button>
-
-          <button
-            onClick={() => navigate(`/profile/${user.username}`)}
-            aria-current={profileUsername ? "page" : undefined}
-            className={`flex flex-col items-center gap-1 ${
-              profileUsername ? "text-[#22a05e]" : "text-zinc-500"
-            }`}
-          >
-            <Icons.User />
-            <span className="text-[8px] font-black font-mono">PERFIL</span>
-          </button>
-        </nav>
       </div>
     </>
   )

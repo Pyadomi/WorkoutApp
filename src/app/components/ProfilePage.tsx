@@ -596,6 +596,7 @@ export function ProfilePage({
       </section>
 
       {isOwner && (
+        <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => navigate("/alterar-senha")}
@@ -603,6 +604,10 @@ export function ProfilePage({
         >
           Alterar senha
         </button>
+        <button type="button" onClick={() => navigate("/peso")} className="min-h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-sm font-bold text-zinc-200 hover:text-[#58c98b] focus-visible:outline-[#58c98b]">
+          Evolução corporal
+        </button>
+        </div>
       )}
       <ActivityCalendar profileId={profile.id} />
 
