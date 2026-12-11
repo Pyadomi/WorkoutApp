@@ -1,0 +1,136 @@
+import assert from "node:assert/strict"
+import {
+  exerciseTargets,
+  globalExerciseKey,
+  resolveExerciseGoalKey,
+} from "./exerciseTargets"
+import type { Cycle, Session, SessionExercise, SetData } from "./types"
+
+const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
+  id,
+  name: `Ficha ${id}`,
+  weeks: 1,
+  user_id: "user",
+  days: [
+    {
+      id: `day-${id}`,
+      name: "Treino",
+      exercises: [{ id: exerciseId, name, sets: 1, repsTarget: "8" }],
+    },
+  ],
+})
+
+const sessionExercise = (
+  id: string,
+  name: string,
+  sets: SetData[],
+): SessionExercise => ({
+  id,
+  session_id: `session-${id}`,
+  original_exercise_id: `old-${id}`,
+  exercise_name: name,
+  planned_sets: sets.length,
+  reps_target: "8",
+  position: 0,
+  session_sets: sets,
+})
+
+const session = (
+  id: string,
+  exercises: SessionExercise[],
+  completed = true,
+): Session => ({
+  id,
+  cycle_id: `deleted-cycle-${id}`,
+  day_id: `deleted-day-${id}`,
+  week: 1,
+  completed,
+  status: completed ? "completed" : "in_progress",
+  user_id: "user",
+  cycle_name_snapshot: "Ficha excluída",
+  day_name_snapshot: "Treino",
+  started_at: "2025-01-01T10:00:00Z",
+  completed_at: completed ? "2025-01-01T11:00:00Z" : null,
+  created_at: "2025-01-01T10:00:00Z",
+  session_exercises: exercises,
+})
+
+const validSet = (weight: string): SetData => ({
+  weight,
+  reps: "8",
+  completed: true,
+})
+
+const currentCycles = [
+  cycle("b", "bench-b", "  SUPÍNO   Reto Barra "),
+  cycle("c", "bench-c", "Supino Reto Barra"),
+  cycle("legs", "hack", "Hack Squat"),
+  cycle("legs-2", "squat", "Agachamento Livre"),
+  cycle("chest", "dumbbell", "Supino Reto Halteres"),
+]
+const history = [
+  session("a", [sessionExercise("a", "Supino Reto Barra", [validSet("80")])]),
+  session("b", [sessionExercise("b", "supino reto barra", [validSet("90")])]),
+  session("c", [sessionExercise("c", "SUPINO RÉTO BARRA", [validSet("85")])]),
+  session("history-only", [
+    sessionExercise("history-only", "Stiff / RDL", [validSet("100")]),
+  ]),
+  session("invalid", [
+    sessionExercise("invalid", "Supino Reto Barra", [
+      { weight: "999", reps: "8", completed: false },
+      { weight: "998", reps: "0", completed: true },
+    ]),
+  ]),
+  session(
+    "unfinished",
+    [sessionExercise("unfinished", "Supino Reto Barra", [validSet("997")])],
+    false,
+  ),
+]
+
+const targets = exerciseTargets(currentCycles, history)
+const bench = targets.find(
+  (target) => target.key === globalExerciseKey("Supino Reto Barra"),
+)
+
+assert.equal(bench?.best, 90, "usa a maior carga válida entre todas as fichas")
+assert.equal(
+  targets.filter((target) => target.key === bench?.key).length,
+  1,
+  "consolida o exercício repetido e normaliza caixa, espaços e acentos",
+)
+assert.ok(
+  targets.some((target) => target.label === "Stiff / RDL" && target.best === 100),
+  "oferece exercícios existentes apenas no histórico",
+)
+assert.notEqual(
+  globalExerciseKey("Hack Squat"),
+  globalExerciseKey("Agachamento Livre"),
+)
+assert.notEqual(
+  globalExerciseKey("Supino Reto Barra"),
+  globalExerciseKey("Supino Reto Halteres"),
+)
+
+const withoutOldCycle = exerciseTargets(currentCycles, history)
+assert.equal(
+  withoutOldCycle.find((target) => target.key === bench?.key)?.best,
+  90,
+  "mantém o histórico quando a ficha original não existe",
+)
+assert.equal(
+  exerciseTargets(currentCycles, history).find(
+    (target) => target.key === bench?.key,
+  )?.best,
+  90,
+  "gera a mesma chave e o mesmo progresso após recarregar",
+)
+assert.equal(
+  resolveExerciseGoalKey(
+    JSON.stringify(["old-cycle", "old-day", "old-id", "Supino Reto Barra"]),
+  ),
+  globalExerciseKey("Supino Reto Barra"),
+  "resolve metas com a chave legada sem exigir a migration",
+)
+
+console.log("exerciseTargets: 8 cenários validados")
