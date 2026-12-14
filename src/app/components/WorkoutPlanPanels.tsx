@@ -204,3 +204,5 @@ export function ExerciseForm({ exercise, editing, canDelete, onApply, onDelete }
     </form>
   )
 }
+
+//atualizando commit
