@@ -154,3 +154,5 @@ assert.deepEqual(previousExerciseSets([old, future, newerOther, recent, live], l
 assert.deepEqual(previousExerciseSets([newerOther, future, live], live, liveLift), [])
 assert.deepEqual(previousExerciseSets([recent], live, { ...liveLift, original_exercise_id: null }), [])
 console.log("previousExerciseSets: sessão mais recente, ordem das séries e ausência de histórico validadas")
+
+//for commit
