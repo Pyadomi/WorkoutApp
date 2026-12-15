@@ -115,4 +115,3 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
   )
 }
 
-//for commit
