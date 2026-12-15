@@ -1,5 +1,5 @@
 {
-  "description": "Create and organize personalized workout plans with flexible exercises, sets, reps, and rest times, then track your training progress.",
+  "description": "A fitness app for tracking workouts, training plans, progress, body metrics, and social activity, helping users stay consistent and reach their goals.",
   "robots": {
     "index": false
   },
@@ -8,3 +8,5 @@
     "ignoreReducedMotion": false
   }
 }
+
+

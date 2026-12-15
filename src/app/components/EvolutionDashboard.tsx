@@ -21,12 +21,13 @@ import {
   weeklyMetrics,
 } from "../workoutAnalytics"
 import { WorkoutHistory } from "./WorkoutHistory"
+import { panel } from "./ForgeShell"
 
 interface EvolutionDashboardProps {
   sessions: Session[]
   onDelete: (session: Session) => Promise<boolean>
   view: "evolution" | "history"
-  onViewChange: (view: "evolution" | "history") => void
+  latestWeight: number | null
 }
 
 const formatNumber = (value: number) =>
@@ -66,7 +67,7 @@ export function EvolutionDashboard({
   sessions,
   onDelete,
   view,
-  onViewChange,
+  latestWeight,
 }: EvolutionDashboardProps) {
   const [period, setPeriod] = useState(12)
   const histories = useMemo(() => buildExerciseHistories(sessions), [sessions])
@@ -120,87 +121,32 @@ export function EvolutionDashboard({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
-        <button
-          type="button"
-          onClick={() => onViewChange("evolution")}
-          aria-pressed={view === "evolution"}
-          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
-            view === "evolution" ? "bg-[#22a05e] text-black" : "text-zinc-500"
-          }`}
-        >
-          EVOLUÇÃO
-        </button>
-        <button
-          type="button"
-          onClick={() => onViewChange("history")}
-          aria-pressed={view === "history"}
-          className={`min-h-11 rounded-lg px-2 text-sm font-bold focus-visible:outline-[#58c98b] ${
-            view === "history" ? "bg-[#22a05e] text-black" : "text-zinc-500"
-          }`}
-        >
-          HISTÓRICO
-        </button>
-      </div>
-
       {view === "history" ? (
         <WorkoutHistory sessions={sessions} onDelete={onDelete} />
       ) : (
         <>
-          <header className="flex items-end justify-between gap-3">
-            <div>
-              <h2 className="font-mono text-sm font-black uppercase text-white">
-                Evolução
-              </h2>
-              <p className="mt-1 text-[10px] text-zinc-500">
-                Desempenho calculado a partir das séries registradas.
-              </p>
-            </div>
-            <label className="text-right">
-              <span className="mb-1 block text-[8px] uppercase text-zinc-600">
-                Período
-              </span>
-              <select
-                value={period}
-                onChange={(event) => setPeriod(Number(event.target.value))}
-                className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-[10px] font-bold text-zinc-300 outline-none"
-              >
-                <option value={4}>4 semanas</option>
-                <option value={8}>8 semanas</option>
-                <option value={12}>12 semanas</option>
-                <option value={26}>6 meses</option>
-                <option value={52}>12 meses</option>
-              </select>
-            </label>
-          </header>
-
-          <section className="grid grid-cols-2 gap-2">
+          <section className="grid grid-cols-2 gap-3" aria-label="Resumo de evolução">
             {[
-              ["Treinos", periodSessions.length],
-              ["Volume", `${formatNumber(volume)} kg`],
-              ["Exercícios", histories.length],
-              [
-                "Frequência",
-                `${formatNumber(periodSessions.length / Math.max(period, 1))}/sem`,
-              ],
-            ].map(([label, value]) => (
+              ["Treinos", periodSessions.length, "text-white"],
+              ["Volume total", `${formatNumber(volume)} kg`, "text-rose-400"],
+              ["Exercícios", histories.filter((entry) => entry.entries.some((item) => !periodStart || item.date >= periodStart)).length, "text-white"],
+              ["Peso atual", latestWeight == null ? "—" : `${formatNumber(latestWeight)} kg`, "text-forge-positive"],
+            ].map(([label, value, color]) => (
               <div
                 key={label}
-                className="rounded-xl border border-zinc-900 bg-zinc-950 p-3"
+                className={`${panel} min-w-0 px-4 py-4`}
               >
-                <p className="text-[8px] font-bold uppercase text-zinc-600">
+                <p className="text-sm font-medium text-forge-muted">
                   {label}
                 </p>
-                <p className="mt-1 text-lg font-black text-white">{value}</p>
+                <p className={`mt-1 wrap-anywhere text-2xl font-black tracking-tight ${color}`}>{value}</p>
               </div>
             ))}
           </section>
 
-          <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
-            <h3 className="text-xs font-black uppercase text-white">
-              Volume semanal
-            </h3>
-            <p className="mt-1 text-[9px] text-zinc-500">
+          <section className={`${panel} p-4`}>
+            <h3 className="text-sm font-extrabold">Volume semanal (kg)</h3>
+            <p className="mt-1 text-sm text-forge-muted">
               Soma de carga × repetições das séries válidas.
             </p>
             {weeks.some((week) => week.volume > 0) ? (
@@ -210,10 +156,11 @@ export function EvolutionDashboard({
                     <CartesianGrid stroke="#27272a" vertical={false} />
                     <XAxis
                       dataKey="label"
-                      tick={{ fill: "#71717a", fontSize: 8 }}
+                      tick={{ fill: "#a1a1ab", fontSize: 12 }}
+                      minTickGap={24}
                       interval="preserveStartEnd"
                     />
-                    <YAxis tick={{ fill: "#71717a", fontSize: 8 }} width={38} />
+                    <YAxis tick={{ fill: "#a1a1ab", fontSize: 12 }} width={42} tickFormatter={(value: number) => value >= 1000 ? `${formatNumber(value / 1000)}k` : String(value)} />
                     <Tooltip
                       contentStyle={{
                         background: "#18181b",
@@ -228,8 +175,9 @@ export function EvolutionDashboard({
                     />
                     <Bar
                       dataKey="volume"
-                      fill="#22a05e"
-                      radius={[4, 4, 0, 0]}
+                      fill="#e11d48"
+                      radius={[6, 6, 4, 4]}
+                      isAnimationActive={false}
                     />
                   </BarChart>
                 </ResponsiveContainer>
@@ -241,10 +189,17 @@ export function EvolutionDashboard({
             )}
           </section>
 
-          <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
+          <label className="flex min-h-11 items-center justify-between gap-2 text-sm text-forge-muted">
+            Período do resumo
+            <select value={period} onChange={(event) => setPeriod(Number(event.target.value))} className="min-h-11 rounded-full border border-forge-border bg-forge-card px-2 text-sm font-bold text-white">
+              <option value={4}>4 semanas</option><option value={8}>8 semanas</option><option value={12}>12 semanas</option><option value={26}>6 meses</option><option value={52}>12 meses</option>
+            </select>
+          </label>
+          <section className={`${panel} p-4`}>
             <h3 className="text-xs font-black uppercase text-white">
               Frequência semanal
             </h3>
+            <p className="text-sm text-forge-muted">{formatNumber(periodSessions.length / period)} treinos/semana no período</p>
             {weeks.some((week) => week.workouts > 0) ? (
               <div className="mt-4 h-40">
                 <ResponsiveContainer width="100%" height="100%">

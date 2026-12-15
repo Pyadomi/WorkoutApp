@@ -7,6 +7,7 @@ import { focus, primary } from "./WorkoutPlanPanels"
 interface WorkoutPlansProps {
   plans: Cycle[]
   activePlanId: string
+  initialEditPlan?: string
   saving: boolean
   onSave: (plan: Cycle) => Promise<boolean>
   onActivate: (planId: string) => Promise<boolean>
@@ -16,12 +17,16 @@ interface WorkoutPlansProps {
 export function WorkoutPlans({
   plans,
   activePlanId,
+  initialEditPlan,
   saving,
   onSave,
   onActivate,
   onDelete,
 }: WorkoutPlansProps) {
-  const [editor, setEditor] = useState<{ plan?: Cycle } | null>(null)
+  const [editor, setEditor] = useState<{ plan?: Cycle } | null>(() => {
+    const plan = plans.find((item) => item.id === initialEditPlan)
+    return plan ? { plan } : null
+  })
   const opener = useRef<HTMLElement | null>(null)
   const newButton = useRef<HTMLButtonElement>(null)
 
@@ -34,12 +39,7 @@ export function WorkoutPlans({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-white">
-            Minhas fichas
-          </h2>
-          <p className="text-sm text-zinc-400">
-            Crie e escolha o planejamento usado nos treinos
-          </p>
+          <p className="text-sm font-bold text-zinc-400">Seus planejamentos</p>
         </div>
         <button
           type="button"
@@ -81,8 +81,8 @@ export function WorkoutPlans({
           return (
             <article
               key={plan.id}
-              className={`bg-zinc-950 rounded-2xl overflow-hidden border ${
-                isActive ? "border-[#22a05e]/60" : "border-zinc-900"
+              className={`bg-forge-surface rounded-2xl overflow-hidden border ${
+                isActive ? "border-forge-accent/70" : "border-forge-border"
               }`}
             >
               <div className="p-4">
@@ -93,7 +93,7 @@ export function WorkoutPlans({
                         {plan.name}
                       </h3>
                       {isActive && (
-                        <span className="shrink-0 rounded bg-[#22a05e]/10 px-1.5 py-0.5 text-xs font-bold text-[#70d59c]">
+                        <span className="shrink-0 rounded-full bg-forge-accent px-2 py-0.5 text-xs font-bold text-white">
                           Ativa
                         </span>
                       )}

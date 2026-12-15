@@ -11,6 +11,7 @@ import {
 } from "../social"
 import { Post, User } from "../types"
 import { Icons } from "./Icons"
+import { ProfileAvatar } from "./ProfileAvatar"
 
 interface PostCardProps {
   post: Post
@@ -19,6 +20,7 @@ interface PostCardProps {
   onDeleted: (postId: string) => void
   onOpen?: () => void
   onOpenAuthor?: () => void
+  feed?: boolean
 }
 
 export function PostCard({
@@ -28,6 +30,7 @@ export function PostCard({
   onDeleted,
   onOpen,
   onOpenAuthor,
+  feed = false,
 }: PostCardProps) {
   const [comment, setComment] = useState("")
   const [busy, setBusy] = useState(false)
@@ -37,7 +40,11 @@ export function PostCard({
   const [editCaption, setEditCaption] = useState(post.caption || "")
   const [editPhoto, setEditPhoto] = useState<File | null>(null)
   const [removePhoto, setRemovePhoto] = useState(false)
+  const [failedPhoto, setFailedPhoto] = useState("")
   const isOwner = post.user_id === currentUser.id
+  const timestamp = post.created_at ? new Date(post.created_at) : null
+  const minutes = timestamp ? Math.floor((Date.now() - timestamp.getTime()) / 60000) : NaN
+  const time = !Number.isFinite(minutes) ? post.date : minutes < 1 ? "Agora" : minutes < 60 ? `${minutes} min` : minutes < 1440 ? `${Math.floor(minutes / 60)} h` : timestamp!.toLocaleDateString("pt-BR")
 
   const openFromCard = (
     event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
@@ -187,7 +194,7 @@ export function PostCard({
       onClick={openFromCard}
       onKeyDown={openFromCard}
       tabIndex={onOpen ? 0 : undefined}
-      className={`rounded-2xl border border-zinc-900 bg-zinc-950 p-4 ${
+      className={`${feed ? "bg-forge-bg px-4 py-3" : "rounded-3xl border border-forge-border bg-forge-card p-4"} ${
         onOpen
           ? "cursor-pointer transition hover:border-zinc-800 focus:outline-none focus:ring-1 focus:ring-[#22a05e]/60"
           : ""
@@ -199,32 +206,19 @@ export function PostCard({
           type="button"
           onClick={onOpenAuthor}
           disabled={!onOpenAuthor}
-          className="flex min-w-0 items-center gap-2.5 text-left disabled:cursor-default"
+          className="flex min-h-11 min-w-0 items-center gap-2.5 text-left disabled:cursor-default"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-zinc-800 bg-zinc-900 text-xs font-bold text-[#22a05e]">
-            {post.user_avatar ? (
-              <img
-                src={post.user_avatar}
-                alt=""
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              post.user_name.charAt(0).toUpperCase()
-            )}
-          </div>
+          <ProfileAvatar profile={{ name: post.user_name, avatar: post.user_avatar }} />
           <div className="min-w-0">
-            <h4 className="truncate text-xs font-bold text-white">
-              {post.user_name}
+            <h4 className="break-words text-sm font-bold text-white">
+              {post.user_name} <span className="font-medium text-forge-muted">· {time}</span>
             </h4>
-            <span className="block truncate font-mono text-[9px] text-zinc-500">
-              {post.user_tag} • {post.date}
+            <span className="block break-words text-sm text-forge-muted">
+              {post.workout_name}
             </span>
           </div>
         </button>
-        <div className="flex items-center gap-2">
-          <span className="max-w-28 truncate rounded border border-[#22a05e]/10 bg-[#22a05e]/5 px-2 py-1 font-mono text-[9px] font-bold text-[#22a05e]">
-            {post.workout_name}
-          </span>
+        <div className="flex shrink-0 items-center">
           {isOwner && (
             <>
               <button
@@ -237,7 +231,7 @@ export function PostCard({
                 }}
                 disabled={busy}
                 aria-label="Editar publicação"
-                className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-zinc-800 hover:text-[#22a05e] disabled:opacity-50"
+                className="grid size-11 place-items-center rounded-full text-forge-muted hover:bg-forge-pill hover:text-white disabled:opacity-50"
               >
                 <Icons.Pencil />
               </button>
@@ -246,7 +240,7 @@ export function PostCard({
                 onClick={handleDelete}
                 disabled={busy}
                 aria-label="Excluir publicação"
-                className="rounded-lg p-1.5 text-zinc-600 transition hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
+                className="grid size-11 place-items-center rounded-full text-forge-muted hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
               >
                 <Icons.Trash />
               </button>
@@ -311,65 +305,58 @@ export function PostCard({
         </div>
       )}
 
+      {post.caption && <p className="mb-1 break-words text-sm font-medium leading-relaxed text-white">{post.caption}</p>}
+      <p className="mb-3 text-sm text-forge-muted">{post.user_tag}</p>
       {post.photo && (
         <button
           type="button"
           onClick={onOpen}
           disabled={!onOpen}
-          className="mb-3 block w-full overflow-hidden rounded-xl border border-zinc-900 bg-zinc-900 disabled:cursor-default"
+          className="block aspect-[4/4.2] w-full overflow-hidden rounded-2xl border border-forge-border bg-forge-surface disabled:cursor-default"
         >
-          <img
+          {failedPhoto === post.photo ? <span className="grid h-full place-items-center text-sm text-forge-muted">Foto indisponível</span> : <img
             src={post.photo}
             alt="Registro do treino"
-            className="max-h-96 w-full object-cover"
-          />
+            loading="lazy"
+            onError={() => setFailedPhoto(post.photo!)}
+            className="h-full w-full object-cover"
+          />}
         </button>
       )}
 
-      {post.caption && (
-        <button
-          type="button"
-          onClick={onOpen}
-          disabled={!onOpen}
-          className="mb-3 block w-full text-left text-xs leading-relaxed text-zinc-300 disabled:cursor-default"
-        >
-          {post.caption}
-        </button>
-      )}
-
-      <div className="flex items-center gap-4 border-t border-zinc-900/60 pt-3">
+      <div className="flex items-center gap-2 pt-1">
         <button
           type="button"
           onClick={handleLike}
           disabled={busy}
-          className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg focus-visible:outline-[#58c98b] disabled:opacity-50"
+          className={`flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg disabled:opacity-50 ${post.has_liked ? "text-rose-400" : "text-zinc-300"}`}
           aria-label={post.has_liked ? "Remover curtida" : "Curtir"}
           aria-pressed={post.has_liked}
         >
           <Icons.Heart filled={post.has_liked} />
-          <span className="font-mono text-[11px] font-bold text-zinc-400">
+          <span className="text-sm font-bold">
             {post.likes}
           </span>
         </button>
-        <div className="flex items-center gap-1.5">
+        <button type="button" aria-label={`Comentários: ${post.comments?.length || 0}`} onClick={onOpen ?? (() => commentInput.current?.focus())} className="flex min-h-11 min-w-11 items-center gap-1.5 rounded-lg text-zinc-300">
           <Icons.MessageCircle />
-          <span className="font-mono text-[11px] font-bold text-zinc-400">
+          <span className="text-sm font-bold">
             {post.comments?.length || 0}
           </span>
-        </div>
+        </button>
         <button
           type="button"
           onClick={handleShare}
           disabled={busy}
-          className="ml-auto flex min-h-11 items-center gap-1.5 rounded-lg px-1 text-zinc-400 hover:text-[#58c98b] focus-visible:outline-[#58c98b]"
+          className="grid size-11 place-items-center rounded-full text-forge-muted hover:text-white"
           aria-label="Compartilhar publicação"
         >
           <Icons.Share2 />
-          <span className="font-mono text-[9px] font-bold">COMPARTILHAR</span>
         </button>
+        {onOpen && <button type="button" onClick={onOpen} className="ml-auto min-h-11 rounded-lg text-sm font-extrabold text-rose-400">Ver treino</button>}
       </div>
 
-      {post.comments?.length > 0 && (
+      {!feed && post.comments?.length > 0 && (
         <div className="mt-3 space-y-2">
           {post.comments.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-2">
@@ -393,7 +380,7 @@ export function PostCard({
         </div>
       )}
 
-      <div className="mt-3 flex gap-2">
+      {!feed && <div className="mt-3 flex gap-2">
         <input
           ref={commentInput}
           aria-label="Escreva um comentário"
@@ -410,11 +397,11 @@ export function PostCard({
           type="button"
           onClick={handleComment}
           disabled={!comment.trim() || busy}
-          className="min-h-11 rounded-lg bg-[#22a05e] px-3 text-sm font-bold text-black focus-visible:outline-[#58c98b] disabled:opacity-50"
+          className="min-h-11 rounded-full bg-forge-accent px-3 text-sm font-bold text-white disabled:opacity-50"
         >
           Enviar
         </button>
-      </div>
+      </div>}
     </article>
   )
 }

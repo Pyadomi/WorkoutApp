@@ -56,6 +56,17 @@ export const completedSessions = (sessions: Session[]) =>
 export const sessionDate = (session: Session) =>
   new Date(session.completed_at || session.date || session.created_at)
 
+export function previousExerciseSets(sessions: Session[], active: Session, exercise: SessionExercise): SetData[] {
+  if (!exercise.original_exercise_id) return []
+  const latest = completedSessions(sessions)
+    .filter((session) => session.id !== active.id && sessionDate(session).getTime() <= new Date(active.started_at).getTime())
+    .sort((a, b) => sessionDate(b).getTime() - sessionDate(a).getTime())
+    .flatMap((session) => session.session_exercises)
+    .find((candidate) => candidate.original_exercise_id === exercise.original_exercise_id &&
+      candidate.session_sets.some((set) => set.completed))
+  return latest?.session_sets.filter((set) => set.completed) ?? []
+}
+
 export const validSets = (exercise: SessionExercise): ValidSet[] =>
   exercise.session_sets.flatMap((set) => {
     const weight = Number(set.weight)

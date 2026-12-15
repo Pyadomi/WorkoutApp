@@ -9,13 +9,17 @@ import { ProfileSearch } from "./components/ProfileSearch"
 import { supabase, signOut, authCallbackType, hasAuthCallback } from "./supabaseClient"
 import { Icons } from "./components/Icons"
 import { User, Cycle, Session, Post } from "./types"
-import { loadFeedPosts } from "./social"
+import { loadExplorePosts, loadFeedPosts } from "./social"
 import { toast } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
-import { WorkoutTracker } from "./components/WorkoutTracker"
+import { RestBar, WorkoutTracker } from "./components/WorkoutTracker"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
 import { BodyEvolution, PersonalGoals } from "./components/BodyEvolution"
-import { Home, TrendingUp } from "lucide-react"
+import { ChevronDown, CircleUserRound, Dumbbell, Folder, FolderKanban, History, Home, LogOut, Plus, Rss, Search, SquarePen, TrendingUp, Trophy } from "lucide-react"
+import { ForgeHeader, WeekStrip, iconButton, panel, tabButton, tabColor, whiteButton } from "./components/ForgeShell"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./components/ui/dialog"
+import { completedSessions, sessionDate, startOfWeek } from "./workoutAnalytics"
+import { loadEvolution, type WeighIn } from "./bodyEvolution"
 
 const recoveryKey = "forge.pending-password-recovery"
 
@@ -44,6 +48,18 @@ export default function WorkoutApp() {
   const [sessions, setSessions] = useState<Record<string, Session>>({})
   const [workoutHistory, setWorkoutHistory] = useState<Session[]>([])
   const [posts, setPosts] = useState<Post[]>([])
+  const [explorePosts, setExplorePosts] = useState<Post[]>([])
+  const [exploreStatus, setExploreStatus] = useState("loading")
+  const [feedView, setFeedView] = useState("explorar")
+  const [selectedDate, setSelectedDate] = useState(() => new Date().toDateString())
+  const [restDeadline, setRestDeadline] = useState(0)
+  const [sessionExpanded, setSessionExpanded] = useState(false)
+  const [compose, setCompose] = useState(false)
+  const [caption, setCaption] = useState("")
+  const [postPhoto, setPostPhoto] = useState<File | null>(null)
+  const [shareSessionId, setShareSessionId] = useState("")
+  const [publishing, setPublishing] = useState(false)
+  const [latestWeight, setLatestWeight] = useState<number | null>(null)
   const [savingPlan, setSavingPlan] = useState(false)
   const planPending = useRef(false)
   const request = useRef(0)
@@ -103,6 +119,13 @@ export default function WorkoutApp() {
     setSessions({})
     setWorkoutHistory([])
     setPosts([])
+    setExplorePosts([])
+    setExploreStatus("loading")
+    setRestDeadline(0)
+    setCompose(false)
+    setCaption("")
+    setPostPhoto(null)
+    setShareSessionId("")
     setDataReady({ training: false, feed: false })
     setDataStatus({ training: "loading", feed: "loading" })
     if (authId) {
@@ -131,6 +154,18 @@ export default function WorkoutApp() {
     }
   }, [authId, profileAttempt])
 
+  useEffect(() => {
+    let active = true
+    setLatestWeight(null)
+    if (authId && location.pathname === "/evolucao") {
+      void loadEvolution<WeighIn>("body_weigh_ins", authId, ["recorded_on", "created_at", "id"]).then(
+        (rows) => { if (active) setLatestWeight(rows[0]?.weight_kg ?? null) },
+        () => {},
+      )
+    }
+    return () => { active = false }
+  }, [authId, location.pathname])
+
   // Inicializar currentDayId quando o ciclo mudar
   useEffect(() => {
     const active = cycles.find((c) => c.id === activeCycleId)
@@ -146,7 +181,30 @@ export default function WorkoutApp() {
   const loadUserData = async (userId: string) => {
     const ticket = ++request.current
     setDataStatus({ training: "loading", feed: "loading" })
-    await Promise.all([loadTraining(userId, ticket), loadFeed(userId, ticket)])
+    await Promise.all([loadTraining(userId, ticket), loadFeed(userId, ticket), loadExplore(userId, ticket)])
+  }
+
+  const loadExplore = async (userId: string, ticket: number) => {
+    setExploreStatus("loading")
+    try {
+      const next = await loadExplorePosts(userId)
+      if (ticket !== request.current) return
+      setExplorePosts(next)
+      setExploreStatus("ready")
+    } catch {
+      if (ticket === request.current) setExploreStatus("error")
+    }
+  }
+
+  const syncPost = (updated: Post) => {
+    const update = (current: Post[]) => current.map((item) => item.id === updated.id ? updated : item)
+    setPosts(update)
+    setExplorePosts(update)
+  }
+  const removePost = (id: string) => {
+    const remove = (current: Post[]) => current.filter((item) => item.id !== id)
+    setPosts(remove)
+    setExplorePosts(remove)
   }
 
   const loadFeed = async (userId: string, ticket: number) => {
@@ -387,8 +445,9 @@ export default function WorkoutApp() {
   const handleWorkoutCompleted = async (
     session: Session,
     photoFile: File | null,
+    customCaption?: string,
   ) => {
-    if (!user) return
+    if (!user) return false
     let uploadedPath = ""
     try {
       let photoUrl = ""
@@ -413,16 +472,18 @@ export default function WorkoutApp() {
         user_tag: `@${user.username}`,
         date: "Agora",
         workout_name: `${session.day_name_snapshot} (Semana ${session.week})`,
-        caption: "Mais uma sessão finalizada!",
+        caption: customCaption ?? "Mais uma sessão finalizada!",
         photo: photoUrl,
       })
       if (postError) throw postError
       if (photoFailed) toast.warning("Treino salvo e publicado sem foto. Você pode adicionar a foto ao editar a publicação.")
-      else toast.success("Treino salvo no histórico e publicado")
+      else toast.success(customCaption === undefined ? "Treino salvo no histórico e publicado" : "Treino publicado")
+      return true
     } catch (error) {
       if (uploadedPath) await supabase.storage.from("forge-photos").remove([uploadedPath])
       console.error("Error publishing completed workout:", error)
-      toast.error("Treino salvo; não foi possível publicar no feed")
+      toast.error(customCaption === undefined ? "Treino salvo; não foi possível publicar no feed" : "Não foi possível publicar o treino")
+      return false
     }
   }
 
@@ -522,76 +583,80 @@ export default function WorkoutApp() {
     )
   }
 
-  const section = activeTab === "feed" ? "feed" : "training"
+  const feedScreen = activeTab === "inicio" || activeTab === "feed"
+  const section = feedScreen ? "feed" : "training"
   const showPrimary = !profileUsername && !postId && !isSearch
   const showSection = showPrimary && dataReady[section]
   const origin = (location.state as { from?: string } | null)?.from
   const evolution = ["/evolucao", "/historico", "/peso", "/metas"].includes(location.pathname)
   const workout = activeTab === "hoje" || activeTab === "fichas"
-  const trainingStatusVisible = ["hoje", "inicio", "fichas", "evolucao", "metas", "feed"].includes(activeTab)
-  const tabStyle = "flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b]"
+  const trainingStatusVisible = ["hoje", "fichas", "evolucao", "metas"].includes(activeTab)
+  const completed = completedSessions(workoutHistory)
+  const today = new Date()
+  const yearStart = new Date(today)
+  yearStart.setFullYear(yearStart.getFullYear() - 1)
+  yearStart.setDate(yearStart.getDate() + 1)
+  yearStart.setHours(0, 0, 0, 0)
+  const consistency = dataReady.training ? completed.filter((item) => sessionDate(item) >= yearStart && sessionDate(item) <= today).length : null
+  const start = startOfWeek(today)
+  if (today.getDay() !== 0) start.setDate(start.getDate() - 1)
+  else start.setDate(start.getDate() + 6)
+  const weekDates = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(start)
+    date.setDate(date.getDate() + index)
+    return date
+  })
+  const calendarEntries = completed.filter((item) => sessionDate(item).toDateString() === selectedDate)
+  const tab = feedScreen && activeTab === "feed" ? "seguindo" : feedView
+  const followed = posts.filter((post) => post.user_id !== user.id)
+  const entries = tab === "explorar" ? explorePosts : activeTab === "feed" ? posts : followed
+  const status = tab === "explorar" ? exploreStatus : dataStatus.feed
+  const selectedPlan = (location.state as { editPlan?: string } | null)?.editPlan
+  // React 18 forwards inert as a string attribute.
+  const inert = sessionExpanded ? ("" as unknown as boolean) : undefined
+  const fab = `fixed right-[max(1rem,calc((100vw-25.5rem)/2))] ${restDeadline > 0 ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(5.6rem+env(safe-area-inset-bottom))]"} z-20 grid size-14 place-items-center rounded-full bg-forge-accent text-white shadow-lg`
+  const openPlans = (editPlan?: string) => navigate("/fichas", { state: { from: location.pathname, editPlan } })
+  const headerTitle = profileUsername ? "Perfil" : isSearch ? "Buscar perfis" : postId ? "Publicação" : workout ? "Treinos" : evolution ? "Evolução" : activeTab === "feed" ? "Social" : "Início"
   const navigation = [
     { label: "Início", path: "/inicio", active: activeTab === "inicio", icon: <Home size={18} /> },
-    { label: "Treinos", path: "/", active: workout, icon: <Icons.Dumbbell /> },
+    { label: "Treinos", path: "/", active: workout, icon: <Dumbbell size={18} /> },
     { label: "Evolução", path: "/evolucao", active: evolution, icon: <TrendingUp size={18} /> },
-    { label: "Social", path: "/feed", active: activeTab === "feed" || isSearch || !!postId, icon: <Icons.Rss /> },
-    { label: "Perfil", path: `/profile/${user.username}`, active: !!profileUsername, icon: <Icons.User /> },
+    { label: "Social", path: "/feed", active: activeTab === "feed" || ((isSearch || !!postId) && origin !== "/inicio"), icon: <Rss size={18} /> },
+    { label: "Perfil", path: `/profile/${user.username}`, active: !!profileUsername, icon: <CircleUserRound size={18} /> },
   ]
 
   return (
     <>
-      <div className="mx-auto flex min-h-dvh max-w-4xl flex-col gap-4 bg-[#050505] px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 md:pb-8">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-900 pb-2">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 bg-[#22a05e]/10 border border-[#22a05e]/30 text-[#22a05e] rounded-lg">
-              <Icons.Dumbbell />
-            </span>
-            <div>
-              <h1 className="text-xs font-black tracking-widest text-zinc-300">
-                FORGE SYSTEM
-              </h1>
-              <p className="text-[9px] font-mono text-zinc-500 uppercase font-bold">
-                V3.0 PREMIUM
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={handleSignOut}
-            disabled={signingOut}
-            className="flex min-h-11 items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm text-zinc-300 hover:text-red-400 focus-visible:outline-2 focus-visible:outline-[#58c98b]"
-          >
-            <Icons.LogOut />
-            <span className="font-mono text-[10px]">{signingOut ? "SAINDO…" : "SAIR"}</span>
-          </button>
+      <div className="mx-auto flex min-h-dvh max-w-[28rem] flex-col bg-forge-bg pt-[env(safe-area-inset-top)] pb-[calc(10rem+env(safe-area-inset-bottom))] sm:border-x sm:border-forge-border">
+        <div inert={inert}>
+          <ForgeHeader title={headerTitle} count={consistency} action={
+            workout ? <>
+              <button className={iconButton} aria-label="Histórico de treinos" onClick={() => navigate("/historico")}><History size={19} /></button>
+              <button className={iconButton} aria-label="Minhas fichas" onClick={() => openPlans()}><FolderKanban size={19} /></button>
+            </> : feedScreen ? <button className={iconButton} aria-label="Buscar perfis" onClick={() => navigate("/search", { state: { from: location.pathname } })}><Search size={20} /></button>
+              : evolution ? <button className="min-h-11 text-sm font-bold text-rose-400" onClick={() => navigate("/peso", { state: { newWeight: Date.now() } })}>+ Peso</button>
+              : profileUsername?.toLowerCase() === user.username.toLowerCase() ? <button onClick={handleSignOut} disabled={signingOut} className="flex min-h-11 items-center gap-1 text-sm font-bold text-forge-muted"><LogOut size={16} /> {signingOut ? "Saindo…" : "Sair"}</button> : null} />
         </div>
-
-        <nav aria-label="Navegação principal" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 gap-0.5 border-t border-zinc-800 bg-zinc-950 px-[max(0.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] md:static md:rounded-xl md:border md:p-1">
+        <nav inert={inert} aria-label="Navegação principal" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[calc(100%-1.5rem)] max-w-[26.5rem] -translate-x-1/2 grid-cols-5 items-center rounded-full border border-forge-border bg-forge-card/95 p-1.5 shadow-xl backdrop-blur-xl">
           {navigation.map(({ label, path, active, icon }) => <button key={path} type="button" onClick={() => navigate(path)} aria-current={active ? "page" : undefined}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg text-sm font-bold focus-visible:outline-2 focus-visible:outline-[#58c98b] md:min-h-11 md:flex-row md:gap-2 ${active ? "bg-[#22a05e]/10 text-[#58c98b]" : "text-zinc-400 hover:bg-zinc-900"}`}>
+            className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-full text-xs font-bold ${active ? "bg-forge-pill text-white" : "text-forge-muted hover:bg-forge-pill"}`}>
             <span aria-hidden="true">{icon}</span>{label}
           </button>)}
         </nav>
-        {workout && <nav aria-label="Treinos" className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
-          {[["/", "Executar treino"], ["/fichas", "Fichas"]].map(([path, label]) => <button key={path} className={`${tabStyle} ${location.pathname === path ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={location.pathname === path ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>)}
-        </nav>}
-        {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-800 bg-zinc-950 p-1">
-          {[["/evolucao", "Desempenho"], ["/peso", "Peso corporal"], ["/metas", "Metas"]].map(([path, label]) => {
-            const selected = location.pathname === path || (path === "/evolucao" && location.pathname === "/historico")
-            return <button key={path} className={`${tabStyle} px-1 ${selected ? "bg-[#22a05e] text-black" : "text-zinc-300"}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
+        {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-4 border-b border-forge-border">
+          {[["/evolucao", "Resumo"], ["/historico", "Histórico"], ["/peso", "Peso"], ["/metas", "Metas"]].map(([path, label]) => {
+            const selected = location.pathname === path
+            return <button key={path} className={`${tabButton} ${tabColor(selected)}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
           })}
         </nav>}
-        {activeTab === "inicio" && <section className="space-y-4">
-          <div><h2 className="break-words text-xl font-black text-white">Olá, {user.name}</h2><p className="mt-1 text-sm text-zinc-400">Continue de onde parou ou acompanhe seus resultados.</p></div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {[["/", "Treino", activeCycle?.name || "Acesse sua ficha"], ["/historico", "Histórico", "Consulte os treinos registrados"], ["/metas", "Metas", "Acompanhe seus objetivos"]].map(([path, label, description]) =>
-              <button key={path} onClick={() => navigate(path)} className="min-h-16 min-w-0 break-words rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-left focus-visible:outline-2 focus-visible:outline-[#58c98b]">
-                <span className="block font-bold text-[#58c98b]">{label}</span><span className="text-sm text-zinc-300">{description}</span>
-              </button>)}
-          </div>
-        </section>}
-        {activeTab === "peso" && <BodyEvolution key={user.id} userId={user.id} />}
+        {feedScreen && <nav aria-label="Categorias de publicações" className="grid grid-cols-3 border-b border-forge-border">
+          {[["desafios", "Desafios"], ["explorar", "Explorar"], ["seguindo", "Seguindo"]].map(([key, label]) => <button key={key} aria-pressed={tab === key} className={`${tabButton} ${tabColor(tab === key)}`} onClick={() => {
+            setFeedView(key)
+            if (activeTab === "feed") navigate("/inicio")
+          }}>{label}</button>)}
+        </nav>}
+        <main className={`min-w-0 space-y-4 ${feedScreen ? "" : "px-4 pt-3"}`}>
+        {activeTab === "peso" && <BodyEvolution key={user.id} userId={user.id} openRequest={(location.state as { newWeight?: number } | null)?.newWeight} />}
         {activeTab === "metas" && <PersonalGoals key={user.id} userId={user.id} cycles={cycles} sessions={workoutHistory} trainingReady={dataReady.training} />}
         {linkError && <p role="alert" className="rounded-xl border border-red-500/30 p-3 text-sm text-red-300">{linkError}</p>}
         {showPrimary && dataStatus[section] !== "ready" && trainingStatusVisible && (
@@ -606,7 +671,7 @@ export default function WorkoutApp() {
             )}
           </div>
         )}
-        {showPrimary && !trainingStatusVisible && activeTab !== "peso" && (
+        {showPrimary && !trainingStatusVisible && !feedScreen && activeTab !== "peso" && (
           <div className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4 text-sm text-zinc-300">
             <p>Página não encontrada.</p>
             <button type="button" className="min-h-11 font-bold text-[#58c98b]" onClick={() => navigate("/", { replace: true })}>Voltar para Treinar</button>
@@ -629,7 +694,7 @@ export default function WorkoutApp() {
               <button
                 type="button"
                 onClick={() => navigate("/fichas")}
-                className="bg-[#22a05e] text-black px-4 py-2.5 rounded-xl text-[10px] font-black uppercase"
+                className={whiteButton}
               >
                 Gerenciar fichas
               </button>
@@ -640,82 +705,28 @@ export default function WorkoutApp() {
           activeTab === "hoje" &&
           currentDay && (
             <div className="flex flex-col gap-4">
-              <div className="bg-zinc-950 border border-zinc-900 p-4 rounded-2xl">
-                <div className="flex justify-between items-center mb-3">
-                  <div>
-                    <span className="text-[9px] font-mono text-[#22a05e] uppercase block">
-                      Ficha Ativa
-                    </span>
-                    <h3 className="text-xs font-black text-white">
-                      {activeCycle?.name}
-                    </h3>
-                  </div>
+              <div inert={inert} className="space-y-4">
+                <WeekStrip dates={weekDates} selected={selectedDate} onSelect={(date) => {
+                  setSelectedDate(date)
+                  const entry = completed.find((item) => item.cycle_id === activeCycleId &&
+                    sessionDate(item).toDateString() === date && activeCycle.days.some((day) => day.id === item.day_id))
+                  if (entry?.day_id) {
+                    setCurrentDayId(entry.day_id)
+                    setCurrentWeek(Math.min(entry.week, activeCycle.weeks))
+                  }
+                }} />
+                {selectedDate !== today.toDateString() && <p role="status" className="text-sm text-forge-muted">{calendarEntries.length ? `Registrado no dia: ${calendarEntries.map((item) => item.day_name_snapshot).join(", ")}` : "Nenhum treino registrado neste dia."}</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-extrabold tracking-tight">Meus treinos</h2>
+                  <select aria-label="Semana do ciclo" value={currentWeek} onChange={(event) => setCurrentWeek(Number(event.target.value))} className="min-h-11 rounded-full border border-forge-border bg-forge-card px-2 text-sm font-bold">
+                    {Array.from({ length: activeCycle.weeks }, (_, index) => <option key={index} value={index + 1}>S{index + 1}</option>)}
+                  </select>
+                  <button onClick={() => openPlans()} className="ml-auto flex min-h-11 min-w-0 max-w-[47%] items-center gap-2 rounded-full border border-forge-border bg-forge-card px-3 text-sm font-bold">
+                    <Folder size={15} className="shrink-0 text-forge-muted" /><span className="truncate">{activeCycle.name}</span><ChevronDown size={14} className="shrink-0 text-forge-muted" />
+                  </button>
                 </div>
-
-                <div className="bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-850 mb-3">
-                  <div className="flex justify-between text-[10px] font-mono mb-1 text-zinc-400">
-                    <span>Progresso</span>
-                    <span className="text-[#22a05e] font-bold">
-                      {progress.done}/{progress.total} ({progress.percent}%)
-                    </span>
-                  </div>
-                  <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
-                    <div
-                      className="bg-[#22a05e] h-full rounded-full transition-all"
-                      style={{ width: `${progress.percent}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div>
-                    <span className="text-[9px] text-zinc-500 block mb-0.5">
-                      Semana
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() =>
-                          setCurrentWeek((w) => Math.max(1, w - 1))
-                        }
-                        aria-label="Semana anterior"
-                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
-                      >
-                        ‹
-                      </button>
-                      <span className="flex-1 text-center font-bold text-zinc-200 font-mono py-1 bg-zinc-900 rounded">
-                        S{currentWeek}
-                      </span>
-                      <button
-                        onClick={() =>
-                          setCurrentWeek((w) =>
-                            Math.min(activeCycle?.weeks || 8, w + 1),
-                          )
-                        }
-                        aria-label="Próxima semana"
-                        className="min-h-11 min-w-11 rounded border border-zinc-800 bg-zinc-900 text-zinc-300 focus-visible:outline-[#58c98b]"
-                      >
-                        ›
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <span className="text-[9px] text-zinc-500 block mb-0.5">
-                      Treino
-                    </span>
-                    <select
-                      value={currentDayId}
-                      onChange={(e) => setCurrentDayId(e.target.value)}
-                      aria-label="Divisão do treino"
-                      className="min-h-11 w-full rounded border border-zinc-800 bg-zinc-900 px-2 text-base font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
-                    >
-                      {activeCycle?.days.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div aria-label="Divisões da ficha" className="flex gap-1 overflow-x-auto rounded-2xl border border-forge-border bg-forge-surface p-1">
+                  {activeCycle.days.map((day) => <button key={day.id} aria-pressed={currentDay.id === day.id} onClick={() => setCurrentDayId(day.id)} className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-bold whitespace-nowrap ${currentDay.id === day.id ? "bg-white text-black" : "text-forge-muted hover:text-white"}`}>{day.name}</button>)}
                 </div>
               </div>
 
@@ -725,14 +736,20 @@ export default function WorkoutApp() {
                 cycle={activeCycle}
                 day={currentDay}
                 week={currentWeek}
+                history={workoutHistory}
+                onEditPlan={() => openPlans(activeCycle.id)}
+                onExpandedChange={setSessionExpanded}
+                onRestChange={setRestDeadline}
                 activeSession={
                   sessions[sessionKey]?.status === "in_progress"
                     ? sessions[sessionKey]
                     : undefined
                 }
                 onSessionChanged={() => loadUserData(user.id)}
-                onCompleted={handleWorkoutCompleted}
+                onCompleted={async (session, photo) => { await handleWorkoutCompleted(session, photo) }}
               />
+              <p className="text-sm text-forge-muted">Progresso da ficha: {progress.done}/{progress.total} ({progress.percent}%)</p>
+              {!sessionExpanded && <button aria-label="Editar ficha e adicionar exercícios" onClick={() => openPlans(activeCycle.id)} className={fab}><Plus /></button>}
             </div>
           )}
 
@@ -742,76 +759,82 @@ export default function WorkoutApp() {
               sessions={workoutHistory}
               onDelete={deleteWorkout}
               view={location.pathname === "/historico" ? "history" : "evolution"}
-              onViewChange={(view) => navigate(view === "history" ? "/historico" : "/evolucao")}
+              latestWeight={latestWeight}
             />
           )}
 
         {showSection && activeTab === "fichas" && (
-          <WorkoutPlans
+          <Dialog open onOpenChange={(open) => { if (!open) navigate(origin === "/" ? origin : "/") }}>
+          <DialogContent>
+            <DialogTitle>Minhas fichas</DialogTitle>
+            <DialogDescription>Selecione, edite ou crie um planejamento.</DialogDescription>
+            <WorkoutPlans
             plans={cycles}
             activePlanId={activeCycleId}
+            initialEditPlan={selectedPlan}
             saving={savingPlan}
             onSave={savePlan}
-            onActivate={activatePlan}
+            onActivate={async (id) => { const ok = await activatePlan(id); if (ok) navigate("/"); return ok }}
             onDelete={deletePlan}
           />
+          </DialogContent>
+          </Dialog>
         )}
 
         {/* TAB: FEED */}
-        {showSection && activeTab === "feed" && (
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-black text-white uppercase font-mono">
-                  Feed do Club
-                </h2>
-                <p className="text-[10px] text-zinc-500">
-                  Partilha de superação
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate("/search", { state: { from: "/feed" } })}
-                className="min-h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-3 text-sm font-bold text-zinc-300 hover:text-[#58c98b]"
-              >
-                BUSCAR PERFIS
-              </button>
-            </div>
-
-            {posts.length === 0 ? (
-              <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-8 text-center">
-                <p className="text-zinc-600 text-sm">
-                  Nenhum post ainda. Complete um treino para publicar!
-                </p>
-              </div>
-            ) : (
-              posts.map((post) => (
+        {feedScreen && (
+          <>
+            {tab === "desafios" ? <section className={`${panel} m-4 space-y-2 p-4`}><Trophy size={20} className="text-rose-400" /><h2 className="text-base font-extrabold">Nenhum desafio disponível</h2><p className="text-sm text-forge-muted">Os desafios ativos aparecerão aqui quando estiverem disponíveis.</p></section>
+              : status !== "ready" && !entries.length ? <div className={`${panel} m-4 p-4 text-sm text-forge-muted`}>{status === "loading" ? <p role="status">Carregando publicações…</p> : <><p role="alert">Não foi possível carregar as publicações.</p><button className="min-h-11 font-bold text-white" onClick={() => loadUserData(user.id)}>Tentar novamente</button></>}</div>
+              : !entries.length ? <div className={`${panel} m-4 p-5 text-sm text-forge-muted`}>{tab === "seguindo" ? "Ainda não há publicações neste feed. Busque perfis para encontrar atletas." : "Ainda não há publicações para explorar."}</div>
+              : <div className="divide-y divide-forge-border">{entries.map((post) => (
                 <PostCard
                   key={post.id}
                   post={post}
                   currentUser={user}
-                  onPostUpdated={(updated) =>
-                    setPosts((current) =>
-                      current.map((item) =>
-                        item.id === updated.id ? updated : item,
-                      ),
-                    )
-                  }
-                  onDeleted={(postId) =>
-                    setPosts((current) =>
-                      current.filter((item) => item.id !== postId),
-                    )
-                  }
+                  feed
+                  onPostUpdated={syncPost}
+                  onDeleted={removePost}
                   onOpen={() =>
-                    navigate(`/post/${post.id}`, { state: { from: "/feed" } })
+                    navigate(`/post/${post.id}`, { state: { from: location.pathname } })
                   }
                   onOpenAuthor={() =>
-                    navigate(`/profile/${post.user_tag.replace(/^@/, "")}`, { state: { from: "/feed" } })
+                    navigate(`/profile/${post.user_tag.replace(/^@/, "")}`, { state: { from: location.pathname } })
                   }
                 />
-              ))
-            )}
-          </div>
+              ))}</div>}
+            <button type="button" aria-label="Criar publicação" onClick={() => setCompose(true)} className={fab}><SquarePen size={23} /></button>
+            <Dialog open={compose} onOpenChange={(open) => { if (!publishing) setCompose(open) }}>
+              <DialogContent>
+                <DialogTitle>Nova publicação</DialogTitle>
+                <DialogDescription>Compartilhe um treino concluído no feed.</DialogDescription>
+                {completed.length ? <form className="space-y-3" onSubmit={async (event) => {
+                  event.preventDefault()
+                  const selected = completed.find((item) => item.id === shareSessionId)
+                  if (publishing || !selected || !caption.trim()) return
+                  setPublishing(true)
+                  try {
+                    if (await handleWorkoutCompleted(selected, postPhoto, caption.trim())) {
+                      setCompose(false); setCaption(""); setShareSessionId(""); setPostPhoto(null)
+                      await Promise.all([loadExplore(user.id, request.current), loadFeed(user.id, request.current)])
+                    }
+                  } finally { setPublishing(false) }
+                }}>
+                  <label className="grid gap-1 text-sm">Legenda<textarea required maxLength={2000} value={caption} onChange={(event) => setCaption(event.target.value)} className="min-h-20 rounded-2xl border border-forge-border bg-forge-surface p-3 text-sm" /></label>
+                  <label className="grid gap-1 text-sm">Treino<select required value={shareSessionId} onChange={(event) => setShareSessionId(event.target.value)} className="min-h-11 min-w-0 rounded-2xl border border-forge-border bg-forge-surface px-3 text-sm"><option value="">Selecione um treino</option>{completed.map((item) => <option key={item.id} value={item.id}>{item.day_name_snapshot} · {sessionDate(item).toLocaleDateString("pt-BR")}</option>)}</select></label>
+                  <label className="grid gap-1 text-sm">Foto opcional<input type="file" accept="image/jpeg,image/png,image/webp" className="min-h-11 min-w-0 rounded-xl border border-forge-border bg-forge-surface p-2 text-sm" onChange={(event) => {
+                    const file = event.target.files?.[0] ?? null
+                    if (file && (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+                      toast.error("Use uma imagem JPG, PNG ou WebP de até 5 MB")
+                      event.target.value = ""
+                      setPostPhoto(null)
+                    } else setPostPhoto(file)
+                  }} /></label>
+                  <button disabled={publishing} className={`${whiteButton} w-full`}>{publishing ? "Publicando…" : "Publicar treino"}</button>
+                </form> : <p className="text-sm text-forge-muted">{dataReady.training ? "Conclua um treino antes de publicar." : "O histórico ainda não está disponível."}</p>}
+              </DialogContent>
+            </Dialog>
+          </>
         )}
 
         {/* PERFIL INDIVIDUAL */}
@@ -826,19 +849,17 @@ export default function WorkoutApp() {
               setDataStatus((state) => ({ ...state, feed: "loading" }))
               void loadFeed(user.id, request.current)
             }}
-            onPostUpdated={(updated) =>
-              setPosts((current) =>
-                current.map((item) =>
-                  item.id === updated.id ? updated : item,
-                ),
-              )
-            }
+            workoutCount={dataReady.training ? completed.length : undefined}
+            onPostUpdated={syncPost}
+            onPostDeleted={removePost}
           />
         )}
 
-        {isSearch && (
-          <ProfileSearch currentUser={user} onBack={() => navigate(origin || "/feed")} />
-        )}
+        {isSearch && <Dialog open onOpenChange={(open) => { if (!open) navigate(origin || "/feed") }}>
+          <DialogContent><DialogTitle>Buscar atletas</DialogTitle><DialogDescription>Encontre perfis por nome ou nome de usuário.</DialogDescription>
+            <ProfileSearch currentUser={user} />
+          </DialogContent>
+        </Dialog>}
 
         {postId && (
           <PostDetail
@@ -852,22 +873,18 @@ export default function WorkoutApp() {
               )
             }}
             onDeleted={(deletedId, post) => {
-              setPosts((current) =>
-                current.filter((item) => item.id !== deletedId),
-              )
+              removePost(deletedId)
               navigate(origin || `/profile/${post.user_tag.replace(/^@/, "")}`, { replace: true })
             }}
-            onPostUpdated={(updated) =>
-              setPosts((current) =>
-                current.map((item) =>
-                  item.id === updated.id ? updated : item,
-                ),
-              )
-            }
+            onPostUpdated={syncPost}
           />
         )}
 
+        </main>
+        <RestBar deadline={restDeadline} onChange={setRestDeadline} expanded={sessionExpanded} />
       </div>
     </>
   )
 }
+
+

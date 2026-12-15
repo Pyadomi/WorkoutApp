@@ -277,11 +277,11 @@ export function WorkoutPlanEditor({ plan, saving, onSave, onExit, restoreFocus }
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) closeEditor() }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#09090a]" />
+        <Dialog.Overlay className="fixed inset-0 z-[52] bg-black/80 backdrop-blur-sm" />
         <Dialog.Content
           onOpenAutoFocus={(event) => { event.preventDefault(); heading.current?.focus() }}
           onCloseAutoFocus={(event) => { event.preventDefault(); restoreFocus() }}
-          className="fixed inset-0 z-[51] flex flex-col bg-[#09090a] text-white"
+          className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[53] mx-auto flex max-h-[90dvh] max-w-3xl flex-col overflow-hidden rounded-3xl border border-forge-border bg-forge-card text-white"
         >
           <header className="shrink-0 border-b border-zinc-800/80 pt-[env(safe-area-inset-top)]">
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-8">
@@ -302,7 +302,7 @@ export function WorkoutPlanEditor({ plan, saving, onSave, onExit, restoreFocus }
             <div className="mx-auto grid max-w-5xl gap-8 px-4 pb-8 pt-6 sm:px-8 sm:pt-9 md:grid-cols-[minmax(0,1fr)_15rem]">
               <main className="min-w-0">
                 <div className="mb-5 flex items-center gap-3">
-                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#22a05e]/15 text-[#70d59c]"><Layers3 size={21} /></span>
+                  <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-forge-accent/15 text-rose-400"><Layers3 size={21} /></span>
                   <div>
                     <h2 className="text-xl font-bold tracking-tight sm:text-2xl">Divisões do treino</h2>
                     <p className="text-sm text-zinc-400">Organize os exercícios de cada divisão.</p>
@@ -312,7 +312,7 @@ export function WorkoutPlanEditor({ plan, saving, onSave, onExit, restoreFocus }
                   <div className="flex min-w-0 items-center gap-2 border-b border-zinc-800">
                     <Tabs.List ref={tabs} aria-label="Divisões da ficha" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 py-1.5 [scrollbar-width:thin]">
                       {draft.days.map((item) => (
-                        <Tabs.Trigger key={item.id} value={item.id} disabled={busy} title={item.name} className={`min-h-11 max-w-48 shrink-0 truncate rounded-lg px-3 text-sm font-semibold text-zinc-300 hover:bg-zinc-900 data-[state=active]:bg-[#173324] data-[state=active]:text-[#8ae3ae] ${focus}`}>
+                        <Tabs.Trigger key={item.id} value={item.id} disabled={busy} title={item.name} className={`min-h-11 max-w-48 shrink-0 truncate rounded-xl px-3 text-sm font-semibold text-zinc-300 hover:bg-forge-pill data-[state=active]:bg-white data-[state=active]:text-black ${focus}`}>
                           {item.name || "Sem nome"}
                         </Tabs.Trigger>
                       ))}
@@ -408,4 +408,3 @@ function Confirmation({ label, cancel, confirm }: { label: string; cancel: () =>
 }
 
 // atualizando commit
-

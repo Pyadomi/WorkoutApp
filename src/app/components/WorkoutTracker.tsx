@@ -3,6 +3,10 @@ import { toast } from "sonner"
 import { supabase } from "../supabaseClient"
 import type { Cycle, Session, SessionExercise, SetData, User, WorkoutDay } from "../types"
 import { Icons } from "./Icons"
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Pencil, Play, SkipForward, Timer } from "lucide-react"
+import { previousExerciseSets } from "../workoutAnalytics"
+import { Anatomy, iconButton, panel, whiteButton } from "./ForgeShell"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
 
 interface WorkoutTrackerProps {
   user: User
@@ -10,6 +14,10 @@ interface WorkoutTrackerProps {
   day: WorkoutDay
   week: number
   activeSession?: Session
+  history: Session[]
+  onEditPlan: () => void
+  onExpandedChange: (expanded: boolean) => void
+  onRestChange: (deadline: number) => void
   onSessionChanged: () => Promise<void>
   onCompleted: (session: Session, photo: File | null) => Promise<void>
 }
@@ -17,7 +25,31 @@ interface WorkoutTrackerProps {
 const formatDuration = (seconds: number) => {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
-  return `${minutes}:${remainder.toString().padStart(2, "0")}`
+  return `${String(minutes).padStart(2, "0")}:${remainder.toString().padStart(2, "0")}`
+}
+
+export function RestBar({ deadline, onChange, expanded }: { deadline: number; onChange: (deadline: number) => void; expanded: boolean }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    setNow(Date.now())
+    if (!deadline) return
+    const tick = window.setInterval(() => {
+      const time = Date.now()
+      setNow(time)
+      if (time >= deadline) onChange(0)
+    }, 250)
+    return () => window.clearInterval(tick)
+  }, [deadline, onChange])
+  const remaining = Math.max(0, Math.ceil((deadline - now) / 1000))
+  if (!remaining) return null
+  return <aside aria-label="Cronômetro de descanso" className={`fixed left-1/2 z-[46] flex w-[calc(100%-2rem)] max-w-[26rem] -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-forge-border bg-forge-pill px-2 py-1.5 shadow-xl ${expanded ? "bottom-[max(1rem,env(safe-area-inset-bottom))]" : "bottom-[calc(5.6rem+env(safe-area-inset-bottom))]"}`}>
+    <button aria-label="Reduzir descanso em 15 segundos" onClick={() => onChange(deadline - 15000)} className="size-11 rounded-full bg-white/10 text-sm font-extrabold">−15</button>
+    <div className="flex min-w-0 items-center gap-2">
+      <span role="timer" className="text-base font-black tabular-nums">{formatDuration(remaining)}</span>
+      <button onClick={() => onChange(0)} className="flex min-h-11 items-center gap-1 px-1 text-sm font-extrabold">Pular <SkipForward size={14} /></button>
+    </div>
+    <button aria-label="Adicionar 15 segundos ao descanso" onClick={() => onChange(deadline + 15000)} className="size-11 rounded-full bg-white/10 text-sm font-extrabold">+15</button>
+  </aside>
 }
 
 const metricsFor = (session: Session) => {
@@ -42,6 +74,10 @@ export function WorkoutTracker({
   day,
   week,
   activeSession,
+  history,
+  onEditPlan,
+  onExpandedChange,
+  onRestChange,
   onSessionChanged,
   onCompleted,
 }: WorkoutTrackerProps) {
@@ -51,7 +87,10 @@ export function WorkoutTracker({
   const [cancelling, setCancelling] = useState(false)
   const [showSummary, setShowSummary] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  const [restRemaining, setRestRemaining] = useState(0)
+  const [expanded, setExpanded] = useState(false)
+  const [exerciseIndex, setExerciseIndex] = useState(0)
+  const resumeButton = useRef<HTMLButtonElement>(null)
+  const minimizeButton = useRef<HTMLButtonElement>(null)
   const [photo, setPhoto] = useState<File | null>(null)
   const changing = useRef(false)
   const seriesPending = useRef(false)
@@ -82,17 +121,17 @@ export function WorkoutTracker({
   }, [session?.id, session?.started_at, session?.status])
 
   useEffect(() => {
-    if (restRemaining <= 0) return
-    const timer = window.setInterval(
-      () => setRestRemaining((current) => Math.max(0, current - 1)),
-      1000,
-    )
-    return () => window.clearInterval(timer)
-  }, [restRemaining > 0])
+    if (expanded && session?.status === "in_progress") minimizeButton.current?.focus()
+  }, [expanded, session?.id])
+
+  useEffect(() => {
+    onExpandedChange(expanded)
+    return () => onExpandedChange(false)
+  }, [expanded, onExpandedChange])
 
   const metrics = useMemo(() => (session ? metricsFor(session) : null), [session])
 
-  const startWorkout = async () => {
+  const startWorkout = async (index = 0) => {
     if (changing.current) return
     changing.current = true
     setStarting(true)
@@ -159,6 +198,8 @@ export function WorkoutTracker({
         })),
       } as Session
       setSession(fullSession)
+      setExerciseIndex(index)
+      setExpanded(true)
       toast.success("Treino iniciado")
       await onSessionChanged()
     } catch (error) {
@@ -247,7 +288,7 @@ export function WorkoutTracker({
           }
         : current,
     )
-    if (completed && exercise.rest_seconds) setRestRemaining(exercise.rest_seconds)
+    if (completed && exercise.rest_seconds) onRestChange(Date.now() + exercise.rest_seconds * 1000)
   }
 
   const addExtraSet = async (exercise: SessionExercise) => {
@@ -342,12 +383,13 @@ export function WorkoutTracker({
     const completedSession = { ...session, ...data } as Session
     setSession(completedSession)
     setShowSummary(false)
+    setExpanded(false)
     try {
       await onCompleted(completedSession, photo)
       await onSessionChanged()
       setSession(null)
       setPhoto(null)
-      setRestRemaining(0)
+      onRestChange(0)
     } finally {
       changing.current = false
       setFinishing(false)
@@ -381,7 +423,8 @@ export function WorkoutTracker({
     }
     setSession(null)
     setPhoto(null)
-    setRestRemaining(0)
+    setExpanded(false)
+    onRestChange(0)
     toast.success("Treino cancelado")
     await onSessionChanged()
     changing.current = false
@@ -394,96 +437,108 @@ export function WorkoutTracker({
 
   if (!session) {
     return (
-      <div className="space-y-3">
-        <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4">
-          <p className="text-[9px] font-mono text-[#22a05e] uppercase">Pronto para treinar</p>
-          <h2 className="text-lg font-black text-white mt-1">{day.name}</h2>
-          <p className="text-xs text-zinc-500 mt-1">
-            {cycle.name} • Semana {week} • {day.exercises.length} exercícios
-          </p>
-        </div>
-        {day.exercises.map((exercise, index) => (
-          <div key={exercise.id} className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4">
-            <div className="flex gap-3">
-              <span className="h-7 w-7 shrink-0 rounded-lg bg-zinc-900 text-[#22a05e] flex items-center justify-center text-xs font-black">
-                {index + 1}
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-white">{exercise.name}</h3>
-                <p className="text-[10px] text-zinc-500 mt-0.5">
-                  {exercise.sets} séries • {exercise.repsTarget} reps
-                  {exercise.restSeconds ? ` • ${exercise.restSeconds}s descanso` : ""}
-                </p>
-                {exercise.notes && <p className="text-[10px] text-zinc-400 mt-2">{exercise.notes}</p>}
-              </div>
-            </div>
+      <section className={`${panel} relative space-y-4 bg-linear-to-b from-[#261418] via-[#171417] p-4`}>
+        <header className="flex min-h-24 items-start justify-between gap-2">
+          <div className="min-w-0 pt-2">
+            <p className="text-sm font-medium text-zinc-400">{day.exercises.length} exercícios • Semana {week}</p>
+            <h2 className="mt-1 break-words text-2xl font-black tracking-tight">{day.name}</h2>
+            <p className="mt-1 break-words text-sm font-bold text-zinc-300">{cycle.name}</p>
           </div>
-        ))}
-        <button
-          type="button"
-          disabled={starting || cancelling || finishing}
-          onClick={startWorkout}
-          className="w-full py-3.5 rounded-xl bg-[#22a05e] text-black text-xs font-black uppercase disabled:opacity-50"
-        >
-          {starting ? "Iniciando..." : "Iniciar treino"}
+          <Anatomy name={day.name} />
+          <button onClick={onEditPlan} aria-label="Editar ficha ativa" className={`${iconButton} absolute top-2 right-2 bg-forge-pill`}><Pencil size={16} /></button>
+        </header>
+        <button type="button" disabled={starting || !day.exercises.length} onClick={() => startWorkout()}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-forge-accent bg-black/70 text-sm font-extrabold disabled:opacity-50">
+          <Play size={16} fill="currentColor" /> {starting ? "Iniciando…" : "Iniciar treino"}
         </button>
-      </div>
+        <div className="space-y-2">
+          {day.exercises.map((exercise, index) => (
+            <button key={exercise.id} disabled={starting} onClick={() => startWorkout(index)} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-white/5 disabled:opacity-60">
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white" aria-hidden="true">
+                <svg width="34" height="34" viewBox="0 0 36 36"><rect x="6" y="16" width="24" height="4" rx="2" fill="#18181c" /><rect x="3" y="11" width="4" height="14" rx="1.5" fill="#e11d48" /><rect x="29" y="11" width="4" height="14" rx="1.5" fill="#e11d48" /></svg>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-sm font-extrabold">{exercise.name}</span>
+                <span className="mt-0.5 block text-sm text-forge-muted">{exercise.sets} séries • {exercise.repsTarget} reps{exercise.restSeconds ? ` • ${exercise.restSeconds}s` : ""}</span>
+                {exercise.notes && <span className="mt-1 block text-sm text-forge-muted">{exercise.notes}</span>}
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-forge-muted" />
+            </button>
+          ))}
+        </div>
+      </section>
     )
   }
 
-  return (
-    <div className="space-y-4">
-      {updatingSeries && <p role="status" className="text-sm text-zinc-400">Atualizando série…</p>}
-      <div className="sticky top-2 z-30 bg-zinc-950/95 backdrop-blur border border-zinc-800 rounded-2xl p-3 flex items-center justify-between">
-        <div>
-          <p className="text-[9px] uppercase font-mono text-[#22a05e]">Treino em andamento</p>
-          <h2 className="text-sm font-black text-white">{session.day_name_snapshot}</h2>
-        </div>
-        <div className="text-right">
-          <p className="text-lg font-black font-mono text-white">{formatDuration(elapsed)}</p>
-          {restRemaining > 0 && (
-            <button onClick={() => setRestRemaining(0)} className="text-[9px] text-[#22a05e] font-mono">
-              Descanso {formatDuration(restRemaining)} · pular
-            </button>
-          )}
-        </div>
-      </div>
+  const ordered = [...session.session_exercises].sort((a, b) => a.position - b.position)
+  const exercise = ordered[exerciseIndex]
+  const previous = exercise ? previousExerciseSets(history, session, exercise) : []
+  const nextSet = exercise?.session_sets.find((set) => !set.completed)?.id
+  const review = () => {
+    if (!metrics?.sets) toast.error("Conclua pelo menos uma série")
+    else setShowSummary(true)
+  }
+  const finishButton = "min-h-11 rounded-full bg-forge-positive px-4 text-sm font-black text-black disabled:opacity-50"
+  const busy = updatingSeries || cancelling || finishing
+  const grid = "grid grid-cols-[2.15rem_minmax(0,1.2fr)_minmax(0,1.15fr)_minmax(0,0.8fr)_2.75rem] items-center gap-1.5 px-2"
+  if (!expanded) return <section className={`${panel} flex flex-wrap items-center justify-between gap-3 p-4`}>
+    <div><p className="text-sm font-bold text-forge-muted">Treino em andamento</p><h2 className="font-black">{session.day_name_snapshot} · {formatDuration(elapsed)}</h2></div>
+    <button ref={resumeButton} onClick={() => setExpanded(true)} className={whiteButton}>Retomar</button>
+  </section>
 
-      {session.session_exercises.map((exercise, exerciseIndex) => (
-        <section key={exercise.id} className="bg-zinc-950 border border-zinc-900 rounded-2xl overflow-hidden">
-          <header className="p-3 border-b border-zinc-900 bg-zinc-900/20">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-sm font-extrabold text-white">
-                  {exerciseIndex + 1}. {exercise.exercise_name}
-                </p>
-                <p className="text-[9px] text-zinc-500 mt-1">
-                  Meta {exercise.planned_sets} × {exercise.reps_target}
-                  {exercise.rest_seconds ? ` • descanso ${exercise.rest_seconds}s` : ""}
-                </p>
+  return (
+    <div className="fixed inset-0 z-40 bg-forge-outer">
+      <section aria-label="Execução do treino" className="mx-auto flex h-dvh max-w-[28rem] flex-col bg-forge-bg pt-[env(safe-area-inset-top)] sm:border-x sm:border-forge-border">
+      <header className="grid shrink-0 grid-cols-[1fr_minmax(0,2fr)_1fr] items-center gap-2 border-b border-forge-border px-3 py-2">
+        <button ref={minimizeButton} onClick={() => { setExpanded(false); requestAnimationFrame(() => resumeButton.current?.focus()) }} aria-label="Minimizar treino" className={`${iconButton} border border-forge-border bg-forge-card`}><ChevronDown size={20} /></button>
+        <div className="text-center">
+          <p className="break-words text-xs font-extrabold uppercase text-rose-400">Treino em andamento · {session.day_name_snapshot}</p>
+          <p role="timer" className="text-base font-black tabular-nums">{formatDuration(elapsed)}</p>
+        </div>
+        <button onClick={review} disabled={busy} className={finishButton}>Finalizar</button>
+      </header>
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pt-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
+      {exercise && <>
+        <div className={`${panel} space-y-2 bg-forge-pill p-3`}>
+          <div className="flex flex-wrap justify-between gap-1 text-sm"><label htmlFor="session-exercise" className="text-sm font-bold">Ordem do treino</label><span className="font-bold text-rose-400">Exercício {exerciseIndex + 1} de {ordered.length}</span></div>
+          <div className="flex items-center gap-2">
+            <button aria-label="Exercício anterior" disabled={exerciseIndex === 0} onClick={() => setExerciseIndex(exerciseIndex - 1)} className={`${iconButton} bg-white/10 disabled:opacity-30`}><ChevronLeft size={18} /></button>
+            <select id="session-exercise" value={exerciseIndex} onChange={(event) => setExerciseIndex(Number(event.target.value))} className="min-h-11 min-w-0 flex-1 truncate rounded-2xl border border-forge-border bg-forge-surface px-3 text-sm font-bold">
+              {ordered.map((item, index) => <option key={item.id} value={index}>{index + 1}. {item.exercise_name}</option>)}
+            </select>
+            <button aria-label="Próximo exercício" disabled={exerciseIndex >= ordered.length - 1} onClick={() => setExerciseIndex(exerciseIndex + 1)} className={`${iconButton} bg-white/10 disabled:opacity-30`}><ChevronRight size={18} /></button>
+          </div>
+        </div>
+        <section key={exercise.id} className="space-y-3" aria-labelledby="focused-exercise">
+          <header className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold tracking-wide text-rose-400">{exerciseIndex + 1}º EXERCÍCIO</p>
+              <h2 id="focused-exercise" className="break-words text-xl font-black uppercase tracking-tight">{exercise.exercise_name}</h2>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-forge-muted">
+                {exercise.rest_seconds ? <button className="inline-flex min-h-11 items-center gap-1.5 font-bold hover:text-white" onClick={() => onRestChange(Date.now() + exercise.rest_seconds! * 1000)}><Timer size={16} /> Descanso {exercise.rest_seconds}s ›</button> : <span>Sem descanso definido</span>}
+                <span>Meta {exercise.planned_sets} × {exercise.reps_target}</span>
               </div>
-              <span className="text-[9px] font-mono text-[#22a05e]">
-                {exercise.session_sets.filter((set) => set.completed).length}/{exercise.session_sets.length}
-              </span>
             </div>
-            {exercise.notes && <p className="text-[10px] text-zinc-400 mt-2">{exercise.notes}</p>}
+            <span className="rounded-full border border-forge-border bg-forge-card px-2 py-1 text-sm font-extrabold tabular-nums">{exercise.session_sets.filter((set) => set.completed).length}/{exercise.session_sets.length}</span>
           </header>
-          <div className="p-3 space-y-2">
-            <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-1.5 px-1.5 text-center font-mono text-sm text-zinc-400">
-              <span>#</span><span>Carga kg</span><span>Reps</span><span>Feita</span>
+          {exercise.notes && <p className="text-sm text-forge-muted">{exercise.notes}</p>}
+          <div role="table" aria-label="Séries do exercício" aria-busy={updatingSeries} className="space-y-2">
+            <div role="row" className={`${grid} text-center text-xs font-extrabold uppercase text-forge-muted`}>
+              {["Série", "Anterior", "KG", "Reps", "Feito"].map((label) => <span key={label} role="columnheader">{label}</span>)}
             </div>
-            {exercise.session_sets.map((set) => (
+            {exercise.session_sets.map((set) => {
+              const prior = previous.find((item) => item.set_number === set.set_number)
+              return (
               <div
                 key={set.id}
-                className={`grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] items-center gap-1.5 rounded-xl p-1.5 ${
-                  set.completed ? "bg-[#22a05e]/10 border border-[#22a05e]/20" : "bg-zinc-900/50"
-                }`}
+                role="row"
+                className={`${grid} rounded-2xl border py-1.5 ${set.completed ? "border-forge-positive/40 bg-forge-card" : set.id === nextSet ? "border-forge-accent/70 bg-[#261418]" : "border-forge-border bg-forge-card"}`}
               >
-                <div className="text-center">
-                  <span className="text-sm font-bold text-zinc-300">{set.set_number}</span>
-                  {set.is_extra && <span title="Série extra" aria-label="Série extra" className="block text-xs text-[#58c98b]">+</span>}
+                <div role="cell" className="text-center text-sm font-extrabold">
+                  {set.set_number}{set.is_extra && <span title="Série extra">+</span>}
                 </div>
-                <input
+                <div role="cell" className="text-center text-sm font-semibold tabular-nums text-forge-muted">{prior ? `${prior.weight == null || prior.weight === "" ? "—" : Number(prior.weight).toLocaleString("pt-BR")} × ${prior.reps}` : "—"}</div>
+                <div role="cell"><input
                   type="number"
                   min="0"
                   step="0.5"
@@ -492,9 +547,9 @@ export function WorkoutTracker({
                   value={set.weight ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "weight", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
-                />
-                <input
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-forge-border bg-forge-bg text-center text-base font-black"
+                /></div>
+                <div role="cell"><input
                   type="number"
                   min="0"
                   inputMode="numeric"
@@ -502,46 +557,45 @@ export function WorkoutTracker({
                   value={set.reps ?? ""}
                   onChange={(event) => updateSetLocally(exercise.id, set.id!, "reps", event.target.value)}
                   onBlur={() => saveSetValues(set)}
-                  className="min-h-11 w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 text-center font-mono text-base text-white focus-visible:outline-[#58c98b]"
-                />
-                <button
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-forge-border bg-forge-bg text-center text-base font-black"
+                /></div>
+                <div role="cell"><button
                   type="button"
                   disabled={updatingSeries || cancelling || finishing}
                   onClick={() => changeSeries(() => toggleSet(exercise, set))}
                   aria-pressed={set.completed}
-                  aria-label={set.completed ? "Reabrir série" : "Concluir série"}
-                  className={`flex h-11 w-11 items-center justify-center rounded-lg focus-visible:outline-[#58c98b] ${
-                    set.completed ? "bg-[#22a05e] text-black" : "bg-zinc-800 text-zinc-300"
-                  }`}
+                  aria-label={`${set.completed ? "Reabrir" : "Concluir"} série ${set.set_number}`}
+                  className="grid size-11 place-items-center rounded-full"
                 >
-                  <Icons.Check />
-                </button>
+                  <span className={`grid size-8 place-items-center rounded-full border ${set.completed ? "border-forge-positive bg-forge-positive text-black" : "border-white/25 bg-forge-pill"}`}>{set.completed && <Icons.Check />}</span>
+                </button></div>
                 {set.is_extra && !set.completed && (
-                  <button
+                  <div role="cell" className="col-span-5 flex justify-end"><button
                     type="button"
                     disabled={updatingSeries || cancelling || finishing}
                     onClick={() => changeSeries(() => removeSet(exercise.id, set))}
-                    className="col-start-4 flex h-11 w-11 items-center justify-center rounded-lg text-red-300 focus-visible:outline-[#58c98b]"
+                    className={`${iconButton} text-rose-400`}
                     aria-label="Remover série extra"
                   >
                     <Icons.Trash />
-                  </button>
+                  </button></div>
                 )}
               </div>
-            ))}
+            )})}
+          </div>
             <button
               type="button"
               disabled={updatingSeries || cancelling || finishing}
               onClick={() => changeSeries(() => addExtraSet(exercise))}
-              className="flex min-h-11 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-zinc-700 text-sm font-bold text-zinc-300 focus-visible:outline-[#58c98b]"
+              className={`${panel} flex min-h-11 w-full items-center justify-center gap-1 text-sm font-bold hover:bg-forge-pill`}
             >
               <Icons.Plus /> Série extra
             </button>
-          </div>
         </section>
-      ))}
+        {exerciseIndex < ordered.length - 1 && <button className={`${whiteButton} w-full`} onClick={() => setExerciseIndex(exerciseIndex + 1)}>Próximo exercício ({exerciseIndex + 2}/{ordered.length}) <ArrowRight size={16} /></button>}
+      </>}
 
-      <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-4 space-y-3">
+      <div className={`${panel} space-y-3 p-4`}>
         <textarea
           rows={2}
           value={session.notes || ""}
@@ -554,7 +608,7 @@ export function WorkoutTracker({
           placeholder="Observações privadas do treino"
           className="w-full rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-base text-white focus-visible:outline-[#58c98b]"
         />
-        <label className="flex items-center justify-center gap-2 border border-zinc-800 rounded-xl p-2.5 text-xs text-zinc-400 cursor-pointer">
+        <label className="flex min-h-11 cursor-pointer flex-wrap items-center justify-center gap-2 rounded-xl border border-forge-border p-2.5 text-sm text-forge-muted focus-within:ring-2 focus-within:ring-white">
           <Icons.Camera /> {photo ? photo.name : "Foto opcional para o feed"}
           <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => {
             const file = event.target.files?.[0]
@@ -568,16 +622,11 @@ export function WorkoutTracker({
           }} />
         </label>
         {photo && <button type="button" onClick={() => setPhoto(null)} className="min-h-11 text-sm text-zinc-300">Remover foto selecionada</button>}
-      </div>
-
       <button
         type="button"
         disabled={updatingSeries || cancelling || finishing}
-        onClick={() => {
-          if (!metrics?.sets) toast.error("Conclua pelo menos uma série")
-          else setShowSummary(true)
-        }}
-        className="w-full py-3.5 rounded-xl bg-[#22a05e] text-black text-xs font-black uppercase"
+        onClick={review}
+        className={`${finishButton} w-full uppercase`}
       >
         Revisar e finalizar
       </button>
@@ -585,17 +634,19 @@ export function WorkoutTracker({
         type="button"
         onClick={cancelWorkout}
         disabled={updatingSeries || cancelling || finishing}
-        className="w-full rounded-xl border border-red-500/30 py-3 text-xs font-bold uppercase text-red-400 disabled:opacity-50"
+        className="w-full min-h-11 rounded-full border border-forge-accent/40 bg-forge-accent/10 text-sm font-bold uppercase text-rose-400 disabled:opacity-50"
       >
         {cancelling ? "Cancelando..." : "Cancelar treino"}
       </button>
+      </div>
+      </div>
+      </section>
 
       {showSummary && metrics && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:items-center">
-          <div className="max-h-[calc(100dvh-2rem-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-3xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5">
-            <p className="text-[9px] text-[#22a05e] uppercase font-mono">Resumo do treino</p>
-            <h2 className="text-xl font-black text-white mt-1">{session.day_name_snapshot}</h2>
-            <p className="text-xs text-zinc-500">{session.cycle_name_snapshot}</p>
+        <Dialog open onOpenChange={(open) => { if (!open && !finishing) setShowSummary(false) }}>
+          <DialogContent>
+            <DialogTitle>Resumo · {session.day_name_snapshot}</DialogTitle>
+            <DialogDescription>{session.cycle_name_snapshot}</DialogDescription>
             <div className="grid grid-cols-2 gap-2 my-5">
               {[
                 ["Exercícios", metrics.exercises],
@@ -605,25 +656,26 @@ export function WorkoutTracker({
                 ["Duração", formatDuration(elapsed)],
               ].map(([label, value]) => (
                 <div key={label} className="bg-zinc-900 rounded-xl p-3">
-                  <p className="text-[9px] text-zinc-500 uppercase">{label}</p>
+                  <p className="text-sm text-forge-muted">{label}</p>
                   <p className="text-base font-black text-white mt-1">{value}</p>
                 </div>
               ))}
             </div>
-            <p className="text-[10px] text-zinc-500 mb-4">
+            <p className="text-sm text-forge-muted">
               Confirme para salvar no histórico e publicar no feed. As observações não serão publicadas.
             </p>
             <div className="flex gap-2">
-              <button disabled={finishing} onClick={() => setShowSummary(false)} className="flex-1 py-3 rounded-xl bg-zinc-900 text-zinc-300 text-xs font-bold">
+              <button disabled={finishing} onClick={() => setShowSummary(false)} className={`${whiteButton} flex-1`}>
                 Continuar
               </button>
-              <button disabled={finishing} onClick={finishWorkout} className="flex-1 py-3 rounded-xl bg-[#22a05e] text-black text-xs font-black disabled:opacity-50">
+              <button disabled={finishing} onClick={finishWorkout} className={`${finishButton} flex-1`}>
                 {finishing ? "Salvando..." : "Confirmar"}
               </button>
             </div>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )
 }
+

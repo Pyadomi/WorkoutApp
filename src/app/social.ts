@@ -82,6 +82,12 @@ export async function loadFeedPosts(currentUserId: string) {
   return hydratePosts((data || []) as StoredPost[], currentUserId)
 }
 
+export async function loadExplorePosts(currentUserId: string) {
+  const { data, error } = await supabase.from("posts").select("*").order("created_at", { ascending: false }).limit(50)
+  if (error) throw error
+  return hydratePosts((data || []) as StoredPost[], currentUserId)
+}
+
 export async function loadProfilePosts(
   profileId: string,
   currentUserId: string,

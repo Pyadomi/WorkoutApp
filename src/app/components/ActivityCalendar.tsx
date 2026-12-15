@@ -14,11 +14,11 @@ const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 
 const intensityClass = (count: number) => {
-  if (count === 0) return "bg-zinc-900 border-zinc-800"
-  if (count === 1) return "bg-[#174f33] border-[#226b46]"
-  if (count === 2) return "bg-[#1b7547] border-[#238d57]"
-  if (count === 3) return "bg-[#229955] border-[#2aae65]"
-  return "bg-[#34c875] border-[#49d98a]"
+  if (count === 0) return "bg-forge-pill border-forge-pill"
+  if (count === 1) return "bg-forge-accent border-forge-accent"
+  if (count === 2) return "bg-rose-500 border-rose-500"
+  if (count === 3) return "bg-rose-400 border-rose-400"
+  return "bg-rose-300 border-rose-300"
 }
 
 export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
@@ -95,20 +95,10 @@ export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
   }, [activity])
 
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="font-mono text-[9px] font-bold uppercase text-[#22a05e]">
-            Atividade
-          </p>
-          <h3 className="mt-1 text-sm font-black uppercase text-white">
-            Últimos 12 meses
-          </h3>
-        </div>
-        <p className="text-right font-mono text-[10px] text-zinc-400">
-          <strong className="block text-base text-white">{loading || loadError ? "—" : total}</strong>
-          treinos
-        </p>
+    <section className="rounded-3xl border border-forge-border bg-forge-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-extrabold">Consistência (12 meses)</h3>
+        <p className="text-right text-sm font-extrabold text-rose-400">{loading || loadError ? "—" : total} treinos</p>
       </div>
 
       {loading ? (
@@ -120,7 +110,7 @@ export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
         </div>
       ) : (
         <>
-          <div className="mt-4 overflow-x-auto pb-2">
+          <div className="mt-4 overflow-x-auto pb-2" ref={(node) => { if (node && !node.dataset.positioned) { node.scrollLeft = node.scrollWidth; node.dataset.positioned = "true" } }}>
             <div className="min-w-[720px]">
               <div className="ml-7 flex gap-[3px]">
                 {weeks.map((week, index) => {
@@ -187,7 +177,7 @@ export function ActivityCalendar({ profileId }: ActivityCalendarProps) {
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[10px] text-zinc-500">
+            <p role="status" className="text-sm text-forge-muted">
               {selected
                 ? `${new Date(`${selected.activity_date}T12:00:00`).toLocaleDateString("pt-BR")}: ${selected.workout_count} ${
                     selected.workout_count === 1
