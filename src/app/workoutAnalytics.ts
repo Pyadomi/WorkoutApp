@@ -250,8 +250,9 @@ const metricForWeek = (sessions: Session[], start: Date): WeeklyMetric => {
 export const weeklyMetrics = (
   sessions: Session[],
   weeks: number,
+  now = new Date(),
 ): WeeklyMetric[] => {
-  const current = startOfWeek(new Date())
+  const current = startOfWeek(now)
   return Array.from({ length: weeks }, (_, index) => {
     const start = new Date(current)
     start.setDate(start.getDate() - (weeks - index - 1) * 7)
