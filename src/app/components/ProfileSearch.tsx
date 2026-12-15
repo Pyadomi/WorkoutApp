@@ -11,7 +11,7 @@ interface ProfileSearchProps {
   currentUser: User
 }
 
-export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
+export function ProfileSearch({ currentUser }: ProfileSearchProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState("")
   const [results, setResults] = useState<PublicProfile[]>([])
@@ -114,4 +114,3 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
     </div>
   )
 }
-

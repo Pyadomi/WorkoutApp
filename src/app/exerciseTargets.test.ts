@@ -5,7 +5,7 @@ import {
   resolveExerciseGoalKey,
 } from "./exerciseTargets"
 import type { Cycle, Session, SessionExercise, SetData } from "./types"
-import { previousExerciseSets } from "./workoutAnalytics"
+import { previousExerciseSets, workoutStreakCount } from "./workoutAnalytics"
 
 const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
   id,
@@ -155,3 +155,26 @@ assert.deepEqual(previousExerciseSets([newerOther, future, live], live, liveLift
 assert.deepEqual(previousExerciseSets([recent], live, { ...liveLift, original_exercise_id: null }), [])
 console.log("previousExerciseSets: sessão mais recente, ordem das séries e ausência de histórico validadas")
 
+const streakSession = (id: string, completedAt: string): Session => ({
+  ...session(id, []),
+  completed_at: completedAt,
+})
+const streakNow = new Date("2025-01-10T12:00:00")
+const streakHistory = [
+  streakSession("old", "2024-12-29T12:00:00"),
+  streakSession("one", "2025-01-02T12:00:00"),
+  streakSession("two", "2025-01-06T12:00:00"),
+  streakSession("three", "2025-01-10T08:00:00"),
+]
+assert.equal(workoutStreakCount(streakHistory, streakNow), 4, "mantém a sequência com intervalos de até quatro dias")
+assert.equal(workoutStreakCount([streakSession("last", "2025-01-06T12:00:00")], streakNow), 1, "mantém o foguinho no quarto dia")
+assert.equal(workoutStreakCount([streakSession("expired", "2025-01-05T12:00:00")], streakNow), 0, "encerra a sequência depois de quatro dias")
+assert.equal(workoutStreakCount([
+  streakSession("valid", "2025-01-10T08:00:00"),
+  { ...streakSession("cancelled", "2025-01-10T09:00:00"), status: "cancelled", completed: false },
+  { ...streakSession("running", "2025-01-10T10:00:00"), status: "in_progress", completed: false, completed_at: null },
+], streakNow), 1, "ignora treinos cancelados e em andamento")
+const repeated = streakSession("same-workout", "2025-01-10T08:00:00")
+assert.equal(workoutStreakCount([repeated, repeated], streakNow), 1, "não contabiliza o mesmo treino mais de uma vez")
+assert.equal(workoutStreakCount([streakSession("future", "2025-01-11T08:00:00")], streakNow), 0, "ignora datas futuras")
+console.log("workoutStreakCount: 6 cenários validados")

@@ -15,10 +15,10 @@ import { WorkoutPlans } from "./components/WorkoutPlans"
 import { RestBar, WorkoutTracker } from "./components/WorkoutTracker"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
 import { BodyEvolution, PersonalGoals } from "./components/BodyEvolution"
-import { ChevronDown, CircleUserRound, Dumbbell, Folder, FolderKanban, History, Home, LogOut, Plus, Rss, Search, SquarePen, TrendingUp, Trophy } from "lucide-react"
+import { ChevronDown, CircleUserRound, Dumbbell, Folder, FolderKanban, History, Home, LogOut, Plus, Search, SquarePen, TrendingUp } from "lucide-react"
 import { ForgeHeader, WeekStrip, iconButton, panel, tabButton, tabColor, whiteButton } from "./components/ForgeShell"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./components/ui/dialog"
-import { completedSessions, sessionDate, startOfWeek } from "./workoutAnalytics"
+import { completedSessions, sessionDate, startOfWeek, workoutStreakCount } from "./workoutAnalytics"
 import { loadEvolution, type WeighIn } from "./bodyEvolution"
 
 const recoveryKey = "forge.pending-password-recovery"
@@ -583,7 +583,9 @@ export default function WorkoutApp() {
     )
   }
 
-  const feedScreen = activeTab === "inicio" || activeTab === "feed"
+  if (location.pathname === "/feed") return <Navigate to="/inicio" replace />
+
+  const feedScreen = activeTab === "inicio"
   const section = feedScreen ? "feed" : "training"
   const showPrimary = !profileUsername && !postId && !isSearch
   const showSection = showPrimary && dataReady[section]
@@ -593,11 +595,7 @@ export default function WorkoutApp() {
   const trainingStatusVisible = ["hoje", "fichas", "evolucao", "metas"].includes(activeTab)
   const completed = completedSessions(workoutHistory)
   const today = new Date()
-  const yearStart = new Date(today)
-  yearStart.setFullYear(yearStart.getFullYear() - 1)
-  yearStart.setDate(yearStart.getDate() + 1)
-  yearStart.setHours(0, 0, 0, 0)
-  const consistency = dataReady.training ? completed.filter((item) => sessionDate(item) >= yearStart && sessionDate(item) <= today).length : null
+  const consistency = dataReady.training ? workoutStreakCount(workoutHistory, today) : null
   const start = startOfWeek(today)
   if (today.getDay() !== 0) start.setDate(start.getDate() - 1)
   else start.setDate(start.getDate() + 6)
@@ -607,21 +605,20 @@ export default function WorkoutApp() {
     return date
   })
   const calendarEntries = completed.filter((item) => sessionDate(item).toDateString() === selectedDate)
-  const tab = feedScreen && activeTab === "feed" ? "seguindo" : feedView
+  const tab = feedView
   const followed = posts.filter((post) => post.user_id !== user.id)
-  const entries = tab === "explorar" ? explorePosts : activeTab === "feed" ? posts : followed
+  const entries = tab === "explorar" ? explorePosts : followed
   const status = tab === "explorar" ? exploreStatus : dataStatus.feed
   const selectedPlan = (location.state as { editPlan?: string } | null)?.editPlan
   // React 18 forwards inert as a string attribute.
   const inert = sessionExpanded ? ("" as unknown as boolean) : undefined
   const fab = `fixed right-[max(1rem,calc((100vw-25.5rem)/2))] ${restDeadline > 0 ? "bottom-[calc(9.5rem+env(safe-area-inset-bottom))]" : "bottom-[calc(5.6rem+env(safe-area-inset-bottom))]"} z-20 grid size-14 place-items-center rounded-full bg-forge-accent text-white shadow-lg`
   const openPlans = (editPlan?: string) => navigate("/fichas", { state: { from: location.pathname, editPlan } })
-  const headerTitle = profileUsername ? "Perfil" : isSearch ? "Buscar perfis" : postId ? "Publicação" : workout ? "Treinos" : evolution ? "Evolução" : activeTab === "feed" ? "Social" : "Início"
+  const headerTitle = profileUsername ? "Perfil" : isSearch ? "Buscar perfis" : postId ? "Publicação" : workout ? "Treinos" : evolution ? "Evolução" : "Início"
   const navigation = [
     { label: "Início", path: "/inicio", active: activeTab === "inicio", icon: <Home size={18} /> },
     { label: "Treinos", path: "/", active: workout, icon: <Dumbbell size={18} /> },
     { label: "Evolução", path: "/evolucao", active: evolution, icon: <TrendingUp size={18} /> },
-    { label: "Social", path: "/feed", active: activeTab === "feed" || ((isSearch || !!postId) && origin !== "/inicio"), icon: <Rss size={18} /> },
     { label: "Perfil", path: `/profile/${user.username}`, active: !!profileUsername, icon: <CircleUserRound size={18} /> },
   ]
 
@@ -637,7 +634,7 @@ export default function WorkoutApp() {
               : evolution ? <button className="min-h-11 text-sm font-bold text-rose-400" onClick={() => navigate("/peso", { state: { newWeight: Date.now() } })}>+ Peso</button>
               : profileUsername?.toLowerCase() === user.username.toLowerCase() ? <button onClick={handleSignOut} disabled={signingOut} className="flex min-h-11 items-center gap-1 text-sm font-bold text-forge-muted"><LogOut size={16} /> {signingOut ? "Saindo…" : "Sair"}</button> : null} />
         </div>
-        <nav inert={inert} aria-label="Navegação principal" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[calc(100%-1.5rem)] max-w-[26.5rem] -translate-x-1/2 grid-cols-5 items-center rounded-full border border-forge-border bg-forge-card/95 p-1.5 shadow-xl backdrop-blur-xl">
+        <nav inert={inert} aria-label="Navegação principal" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[calc(100%-1.5rem)] max-w-[26.5rem] -translate-x-1/2 grid-cols-4 items-center rounded-full border border-forge-border bg-forge-card/95 p-1.5 shadow-xl backdrop-blur-xl">
           {navigation.map(({ label, path, active, icon }) => <button key={path} type="button" onClick={() => navigate(path)} aria-current={active ? "page" : undefined}
             className={`flex min-h-13 min-w-0 flex-col items-center justify-center gap-1 rounded-full text-xs font-bold ${active ? "bg-forge-pill text-white" : "text-forge-muted hover:bg-forge-pill"}`}>
             <span aria-hidden="true">{icon}</span>{label}
@@ -649,10 +646,9 @@ export default function WorkoutApp() {
             return <button key={path} className={`${tabButton} ${tabColor(selected)}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
           })}
         </nav>}
-        {feedScreen && <nav aria-label="Categorias de publicações" className="grid grid-cols-3 border-b border-forge-border">
-          {[["desafios", "Desafios"], ["explorar", "Explorar"], ["seguindo", "Seguindo"]].map(([key, label]) => <button key={key} aria-pressed={tab === key} className={`${tabButton} ${tabColor(tab === key)}`} onClick={() => {
+        {feedScreen && <nav aria-label="Categorias de publicações" className="grid grid-cols-2 border-b border-forge-border">
+          {[["explorar", "Explorar"], ["seguindo", "Seguindo"]].map(([key, label]) => <button key={key} aria-pressed={tab === key} className={`${tabButton} ${tabColor(tab === key)}`} onClick={() => {
             setFeedView(key)
-            if (activeTab === "feed") navigate("/inicio")
           }}>{label}</button>)}
         </nav>}
         <main className={`min-w-0 space-y-4 ${feedScreen ? "" : "px-4 pt-3"}`}>
@@ -784,8 +780,7 @@ export default function WorkoutApp() {
         {/* TAB: FEED */}
         {feedScreen && (
           <>
-            {tab === "desafios" ? <section className={`${panel} m-4 space-y-2 p-4`}><Trophy size={20} className="text-rose-400" /><h2 className="text-base font-extrabold">Nenhum desafio disponível</h2><p className="text-sm text-forge-muted">Os desafios ativos aparecerão aqui quando estiverem disponíveis.</p></section>
-              : status !== "ready" && !entries.length ? <div className={`${panel} m-4 p-4 text-sm text-forge-muted`}>{status === "loading" ? <p role="status">Carregando publicações…</p> : <><p role="alert">Não foi possível carregar as publicações.</p><button className="min-h-11 font-bold text-white" onClick={() => loadUserData(user.id)}>Tentar novamente</button></>}</div>
+            {status !== "ready" && !entries.length ? <div className={`${panel} m-4 p-4 text-sm text-forge-muted`}>{status === "loading" ? <p role="status">Carregando publicações…</p> : <><p role="alert">Não foi possível carregar as publicações.</p><button className="min-h-11 font-bold text-white" onClick={() => loadUserData(user.id)}>Tentar novamente</button></>}</div>
               : !entries.length ? <div className={`${panel} m-4 p-5 text-sm text-forge-muted`}>{tab === "seguindo" ? "Ainda não há publicações neste feed. Busque perfis para encontrar atletas." : "Ainda não há publicações para explorar."}</div>
               : <div className="divide-y divide-forge-border">{entries.map((post) => (
                 <PostCard
@@ -855,7 +850,7 @@ export default function WorkoutApp() {
           />
         )}
 
-        {isSearch && <Dialog open onOpenChange={(open) => { if (!open) navigate(origin || "/feed") }}>
+        {isSearch && <Dialog open onOpenChange={(open) => { if (!open) navigate(origin || "/inicio") }}>
           <DialogContent><DialogTitle>Buscar atletas</DialogTitle><DialogDescription>Encontre perfis por nome ou nome de usuário.</DialogDescription>
             <ProfileSearch currentUser={user} />
           </DialogContent>
@@ -886,5 +881,4 @@ export default function WorkoutApp() {
     </>
   )
 }
-
 

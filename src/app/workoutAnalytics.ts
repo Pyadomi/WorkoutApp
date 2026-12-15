@@ -56,6 +56,45 @@ export const completedSessions = (sessions: Session[]) =>
 export const sessionDate = (session: Session) =>
   new Date(session.completed_at || session.date || session.created_at)
 
+const dayInUserTimezone = (date: Date) =>
+  Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
+  (24 * 60 * 60 * 1000)
+
+export function workoutStreakCount(
+  sessions: Session[],
+  now = new Date(),
+  toleranceDays = 4,
+) {
+  const unique = new Map<string, Date>()
+  completedSessions(sessions).forEach((session) => {
+    const date = sessionDate(session)
+    if (!Number.isFinite(date.getTime()) || date > now) return
+    const current = unique.get(session.id)
+    if (!current || date > current) unique.set(session.id, date)
+  })
+
+  const dates = [...unique.values()].sort(
+    (a, b) => a.getTime() - b.getTime(),
+  )
+  if (!dates.length) return 0
+  if (
+    dayInUserTimezone(now) - dayInUserTimezone(dates[dates.length - 1]) >
+    toleranceDays
+  ) {
+    return 0
+  }
+
+  let count = 1
+  for (let index = dates.length - 1; index > 0; index--) {
+    const gap =
+      dayInUserTimezone(dates[index]) -
+      dayInUserTimezone(dates[index - 1])
+    if (gap > toleranceDays) break
+    count++
+  }
+  return count
+}
+
 export function previousExerciseSets(sessions: Session[], active: Session, exercise: SessionExercise): SetData[] {
   if (!exercise.original_exercise_id) return []
   const latest = completedSessions(sessions)
