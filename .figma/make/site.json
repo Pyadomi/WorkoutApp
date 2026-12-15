@@ -1,5 +1,5 @@
 {
-  "description": "A fitness app for tracking workouts, training plans, progress, body metrics, and social activity, helping users stay consistent and reach their goals.",
+  "description": "A strength-training app for tracking workouts, custom plans, and progress, with a consistency indicator that respects rest days.",
   "robots": {
     "index": false
   },
@@ -8,5 +8,3 @@
     "ignoreReducedMotion": false
   }
 }
-
-
