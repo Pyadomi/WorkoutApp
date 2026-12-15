@@ -59,7 +59,7 @@ export default function WorkoutApp() {
   const [postPhoto, setPostPhoto] = useState<File | null>(null)
   const [shareSessionId, setShareSessionId] = useState("")
   const [publishing, setPublishing] = useState(false)
-  const [latestWeight, setLatestWeight] = useState<number | null>(null)
+  const [summaryWeighIns, setSummaryWeighIns] = useState<{ userId: string; rows: WeighIn[] } | null>(null)
   const [savingPlan, setSavingPlan] = useState(false)
   const planPending = useRef(false)
   const request = useRef(0)
@@ -156,10 +156,10 @@ export default function WorkoutApp() {
 
   useEffect(() => {
     let active = true
-    setLatestWeight(null)
+    setSummaryWeighIns(null)
     if (authId && location.pathname === "/evolucao") {
       void loadEvolution<WeighIn>("body_weigh_ins", authId, ["recorded_on", "created_at", "id"]).then(
-        (rows) => { if (active) setLatestWeight(rows[0]?.weight_kg ?? null) },
+        (rows) => { if (active) setSummaryWeighIns({ userId: authId, rows }) },
         () => {},
       )
     }
@@ -624,15 +624,21 @@ export default function WorkoutApp() {
 
   return (
     <>
-      <div className="mx-auto flex min-h-dvh max-w-[28rem] flex-col bg-forge-bg pt-[env(safe-area-inset-top)] pb-[calc(10rem+env(safe-area-inset-bottom))] sm:border-x sm:border-forge-border">
-        <div inert={inert}>
+      <div className={`mx-auto flex min-h-dvh max-w-[28rem] flex-col bg-forge-bg pb-[calc(10rem+env(safe-area-inset-bottom))] sm:border-x sm:border-forge-border ${evolution ? "" : "pt-[env(safe-area-inset-top)]"}`}>
+        <div inert={inert} className={evolution ? "sticky top-0 z-20 bg-forge-bg pt-[env(safe-area-inset-top)]" : undefined}>
           <ForgeHeader title={headerTitle} count={consistency} action={
             workout ? <>
               <button className={iconButton} aria-label="Histórico de treinos" onClick={() => navigate("/historico")}><History size={19} /></button>
               <button className={iconButton} aria-label="Minhas fichas" onClick={() => openPlans()}><FolderKanban size={19} /></button>
             </> : feedScreen ? <button className={iconButton} aria-label="Buscar perfis" onClick={() => navigate("/search", { state: { from: location.pathname } })}><Search size={20} /></button>
-              : evolution ? <button className="min-h-11 text-sm font-bold text-rose-400" onClick={() => navigate("/peso", { state: { newWeight: Date.now() } })}>+ Peso</button>
+              : evolution ? <button className="min-h-11 px-2 text-sm font-bold text-forge-positive" onClick={() => navigate("/peso", { state: { newWeight: Date.now() } })}>+ Peso</button>
               : profileUsername?.toLowerCase() === user.username.toLowerCase() ? <button onClick={handleSignOut} disabled={signingOut} className="flex min-h-11 items-center gap-1 text-sm font-bold text-forge-muted"><LogOut size={16} /> {signingOut ? "Saindo…" : "Sair"}</button> : null} />
+          {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-4 border-b border-forge-border">
+            {[["/evolucao", "Resumo"], ["/historico", "Histórico"], ["/peso", "Peso"], ["/metas", "Metas"]].map(([path, label]) => {
+              const selected = location.pathname === path
+              return <button key={path} type="button" className={`${tabButton} ${selected ? "border-forge-positive text-forge-positive hover:text-forge-positive" : tabColor(false)}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
+            })}
+          </nav>}
         </div>
         <nav inert={inert} aria-label="Navegação principal" className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-30 grid w-[calc(100%-1.5rem)] max-w-[26.5rem] -translate-x-1/2 grid-cols-4 items-center rounded-full border border-forge-border bg-forge-card/95 p-1.5 shadow-xl backdrop-blur-xl">
           {navigation.map(({ label, path, active, icon }) => <button key={path} type="button" onClick={() => navigate(path)} aria-current={active ? "page" : undefined}
@@ -640,12 +646,6 @@ export default function WorkoutApp() {
             <span aria-hidden="true">{icon}</span>{label}
           </button>)}
         </nav>
-        {evolution && <nav aria-label="Áreas de evolução" className="grid grid-cols-4 border-b border-forge-border">
-          {[["/evolucao", "Resumo"], ["/historico", "Histórico"], ["/peso", "Peso"], ["/metas", "Metas"]].map(([path, label]) => {
-            const selected = location.pathname === path
-            return <button key={path} className={`${tabButton} ${tabColor(selected)}`} aria-current={selected ? "page" : undefined} onClick={() => navigate(path)}>{label}</button>
-          })}
-        </nav>}
         {feedScreen && <nav aria-label="Categorias de publicações" className="grid grid-cols-2 border-b border-forge-border">
           {[["explorar", "Explorar"], ["seguindo", "Seguindo"]].map(([key, label]) => <button key={key} aria-pressed={tab === key} className={`${tabButton} ${tabColor(tab === key)}`} onClick={() => {
             setFeedView(key)
@@ -755,7 +755,7 @@ export default function WorkoutApp() {
               sessions={workoutHistory}
               onDelete={deleteWorkout}
               view={location.pathname === "/historico" ? "history" : "evolution"}
-              latestWeight={latestWeight}
+              weighIns={summaryWeighIns?.userId === user.id ? summaryWeighIns.rows : null}
             />
           )}
 
@@ -881,4 +881,3 @@ export default function WorkoutApp() {
     </>
   )
 }
-

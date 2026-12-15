@@ -6,6 +6,7 @@ import {
 } from "./exerciseTargets"
 import type { Cycle, Session, SessionExercise, SetData } from "./types"
 import { previousExerciseSets, workoutStreakCount } from "./workoutAnalytics"
+import { buildEvolutionSummary } from "./evolutionSummary"
 
 const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
   id,
@@ -178,3 +179,29 @@ const repeated = streakSession("same-workout", "2025-01-10T08:00:00")
 assert.equal(workoutStreakCount([repeated, repeated], streakNow), 1, "não contabiliza o mesmo treino mais de uma vez")
 assert.equal(workoutStreakCount([streakSession("future", "2025-01-11T08:00:00")], streakNow), 0, "ignora datas futuras")
 console.log("workoutStreakCount: 6 cenários validados")
+
+const summaryNow = new Date(2025, 1, 6, 12)
+const summarySession = (id: string, month: number, day: number, sets: SetData[]) => ({
+  ...session(id, [lift(id, sets)]),
+  completed_at: new Date(2025, month - 1, day, 10).toISOString(),
+})
+const baseline = summarySession("baseline", 1, 3, [validSet("50")])
+const excludedComparisonTail = summarySession("tail", 1, 10, [validSet("55")])
+const improved = summarySession("improved", 2, 3, [validSet("60"), { ...validSet("200"), completed: false }])
+const futureSummary = summarySession("future", 2, 7, [validSet("100")])
+const input = [baseline, excludedComparisonTail, improved, improved, futureSummary, { ...improved, id: "cancelled", status: "cancelled" as const }]
+const month = buildEvolutionSummary(input, 4, summaryNow)
+assert.deepEqual(month.current, { workouts: 1, volume: 480, sets: 1, averageVolume: 480 })
+assert.equal(month.previous.workouts, 1, "compara até o mesmo ponto do período anterior")
+assert.equal(month.volumeChange, 80)
+assert.equal(month.trend, "positive")
+assert.equal(month.recordCount, 1)
+assert.deepEqual(month.histories[0].entries[0].records, ["Carga"])
+assert.equal(month.histories[0].entries[0].estimatedMax, 76)
+assert.equal(month.weeks.reduce((sum, week) => sum + week.volume, 0), month.current.volume)
+assert.equal(buildEvolutionSummary(input, 8, summaryNow).current.workouts, 3)
+assert.equal(buildEvolutionSummary(input, 12, summaryNow).weeks.length, 12)
+assert.equal(buildEvolutionSummary([improved], 4, summaryNow).trend, "insufficient")
+assert.equal(buildEvolutionSummary([improved], 4, summaryNow).recordCount, 0)
+assert.equal(buildEvolutionSummary([], 4, summaryNow).trend, "insufficient")
+console.log("evolutionSummary: períodos, comparações, recordes, 1RM e totais validados")
