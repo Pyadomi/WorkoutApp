@@ -9,7 +9,6 @@ import { ProfileAvatar } from "./ProfileAvatar"
 
 interface ProfileSearchProps {
   currentUser: User
-  onBack: () => void
 }
 
 export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
@@ -50,29 +49,12 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-bold text-zinc-300"
-        >
-          Voltar
-        </button>
-        <div>
-          <p className="font-mono text-[9px] font-bold uppercase text-[#22a05e]">
-            Comunidade
-          </p>
-          <h2 className="text-sm font-black uppercase text-white">
-            Encontrar atletas
-          </h2>
-        </div>
-      </div>
-
       <form onSubmit={search} className="flex gap-2">
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Nome ou @username"
+          aria-label="Nome ou nome de usuário"
           maxLength={60}
           autoFocus
           className="min-w-0 flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-3 text-sm text-white outline-none focus:border-[#22a05e]"
@@ -80,7 +62,7 @@ export function ProfileSearch({ currentUser, onBack }: ProfileSearchProps) {
         <button
           type="submit"
           disabled={loading || !query.trim()}
-          className="rounded-xl bg-[#22a05e] px-4 text-xs font-black text-black disabled:opacity-40"
+          className="min-h-11 rounded-full bg-white px-3 text-sm font-extrabold text-black disabled:opacity-50"
         >
           {loading ? "..." : "BUSCAR"}
         </button>

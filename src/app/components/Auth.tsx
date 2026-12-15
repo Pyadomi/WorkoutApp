@@ -94,12 +94,12 @@ export function Auth({ linkError }: AuthProps) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#050505] px-4">
-      <div className="w-full max-w-md">
+    <div className="mx-auto flex min-h-dvh max-w-[28rem] items-center bg-forge-bg px-6 py-8 sm:border-x sm:border-forge-border">
+      <div className="w-full">
         {/* Header */}
-        <div className="text-center mb-8">
-          <div className="flex items-center justify-center gap-3 mb-4">
-            <div className="p-3 bg-[#22a05e]/10 border border-[#22a05e]/30 text-[#22a05e] rounded-2xl">
+        <div className="mb-8">
+          <div className="mb-4 flex items-center gap-3">
+            <div className="rounded-2xl border border-forge-accent/30 bg-forge-accent/10 p-3 text-rose-400">
               <svg className="h-8 w-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path d="m6.5 6.5 11 11" /><path d="m21 21-1-1" /><path d="m3 3 1 1" />
                 <path d="m18 22 4-4" /><path d="m2 6 4-4" /><path d="m3 10 7-7" />
@@ -107,28 +107,28 @@ export function Auth({ linkError }: AuthProps) {
               </svg>
             </div>
           </div>
-          <h1 className="text-2xl font-black tracking-widest text-zinc-100 uppercase">
-            FORGE TRACKER
+          <h1 className="text-2xl font-black tracking-tight text-white uppercase">
+            Redefit
           </h1>
-          <p className="text-sm text-zinc-500 font-mono mt-2">
-            V3.0 PREMIUM
+          <p className="mt-2 text-sm text-forge-muted">
+            Organize seus treinos, acompanhe sua evolução e compartilhe seu progresso.
           </p>
         </div>
 
         {/* Form Card */}
-        <div className="bg-zinc-950 border border-zinc-900 rounded-2xl p-6">
-          <div className="flex gap-2 mb-6">
+        <div>
+          <div className="mb-5 grid grid-cols-2 gap-1 rounded-2xl border border-forge-border bg-forge-surface p-1">
             <button
               disabled={loading}
               aria-pressed={isLogin}
               onClick={() => changeMode('login')}
               className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${
                 isLogin
-                  ? 'bg-[#22a05e] text-black'
-                  : 'bg-zinc-900 text-zinc-500 border border-zinc-800'
+                  ? 'bg-white text-black'
+                  : 'text-forge-muted'
               }`}
             >
-              Login
+              Entrar
             </button>
             <button
               disabled={loading}
@@ -136,11 +136,11 @@ export function Auth({ linkError }: AuthProps) {
               onClick={() => changeMode('signup')}
               className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${
                 isSignUp
-                  ? 'bg-[#22a05e] text-black'
-                  : 'bg-zinc-900 text-zinc-500 border border-zinc-800'
+                  ? 'bg-white text-black'
+                  : 'text-forge-muted'
               }`}
             >
-              Registro
+              Criar conta
             </button>
           </div>
 
@@ -227,7 +227,7 @@ export function Auth({ linkError }: AuthProps) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-[#22a05e] text-black font-black py-3.5 rounded-xl text-sm uppercase tracking-wider hover:bg-[#1b804b] transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="min-h-11 w-full rounded-full bg-forge-accent py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
             >
               {loading ? 'Aguarde…' : isLogin ? 'Entrar' : isSignUp ? 'Criar conta' : 'Solicitar link'}
             </button>
@@ -238,16 +238,13 @@ export function Auth({ linkError }: AuthProps) {
             <button
               disabled={loading}
               onClick={() => changeMode(isLogin ? 'request' : 'login')}
-              className="min-h-11 text-[#58c98b] hover:underline"
+              className="min-h-11 text-rose-400 hover:underline"
             >
               {isLogin ? 'Esqueci minha senha' : 'Voltar para o login'}
             </button>
           </p>}
         </div>
 
-        <p className="text-xs text-zinc-700 text-center mt-6 font-mono">
-          Transforme seu treino em progressão contínua ⚔️
-        </p>
       </div>
     </div>
   );

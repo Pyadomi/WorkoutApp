@@ -72,9 +72,9 @@ export function ChangePassword({ recovery, onBack }: { recovery: boolean; onBack
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#050505] px-4 py-8">
-      <section aria-labelledby="password-title" className="w-full max-w-md rounded-2xl border border-zinc-900 bg-zinc-950 p-6">
-        <p className="font-mono text-sm font-bold uppercase text-[#58c98b]">Segurança da conta</p>
+    <main className="mx-auto flex min-h-dvh max-w-[28rem] items-center bg-forge-bg p-4 sm:border-x sm:border-forge-border">
+      <section aria-labelledby="password-title" className="w-full rounded-3xl border border-forge-border bg-forge-card p-5">
+        <p className="text-sm font-bold text-rose-400">Segurança da conta</p>
         <h1 id="password-title" className="mt-1 text-xl font-black text-zinc-100">{recovery ? "Redefinir senha" : "Alterar senha"}</h1>
         {saved ? (
           <p role="status" className="mt-4 rounded-xl border border-[#22a05e]/30 bg-[#22a05e]/10 px-4 py-3 text-sm text-[#58c98b]">Senha alterada com sucesso.</p>
@@ -101,10 +101,10 @@ export function ChangePassword({ recovery, onBack }: { recovery: boolean; onBack
                   />
                 </label>
               ))}
-              <button type="button" onClick={() => setVisible(!visible)} aria-controls="new-password confirm-password" className="min-h-11 rounded-lg px-2 text-sm font-bold text-[#58c98b] focus-visible:outline-2 focus-visible:outline-[#58c98b]">
+              <button type="button" onClick={() => setVisible(!visible)} aria-pressed={visible} aria-controls="new-password confirm-password" className="min-h-11 rounded-lg px-2 text-sm font-bold text-rose-400">
                 {visible ? "Ocultar senhas" : "Mostrar senhas"}
               </button>
-              <button type="submit" className="min-h-11 w-full rounded-xl bg-[#22a05e] px-4 text-sm font-black text-black focus-visible:outline-2 focus-visible:outline-[#58c98b] disabled:opacity-50">
+              <button type="submit" className="min-h-11 w-full rounded-full bg-white px-4 text-sm font-black text-black disabled:opacity-50">
                 {busy ? "Salvando…" : "Salvar nova senha"}
               </button>
             </fieldset>

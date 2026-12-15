@@ -5,6 +5,7 @@ import {
   resolveExerciseGoalKey,
 } from "./exerciseTargets"
 import type { Cycle, Session, SessionExercise, SetData } from "./types"
+import { previousExerciseSets } from "./workoutAnalytics"
 
 const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
   id,
@@ -134,3 +135,22 @@ assert.equal(
 )
 
 console.log("exerciseTargets: 8 cenários validados")
+
+const lift = (id: string, sets: SetData[]) => ({
+  ...sessionExercise(id, "Supino", sets),
+  original_exercise_id: "bench-shared-id",
+})
+const liveLift = lift("current", [])
+const live = { ...session("live", [liveLift], false), started_at: "2025-01-04T12:00:00Z" }
+const old = { ...session("old", [lift("old", [{ ...validSet("80"), set_number: 2 }])]), completed_at: "2025-01-01T11:00:00Z" }
+const recent = { ...session("recent", [lift("recent", [
+  { ...validSet("85"), set_number: 1 },
+  { ...validSet("95"), set_number: 2, completed: false },
+  { ...validSet("90"), set_number: 3 },
+])]), completed_at: "2025-01-02T11:00:00Z" }
+const newerOther = { ...session("other", [sessionExercise("other", "Supino", [validSet("200")])]), completed_at: "2025-01-03T11:00:00Z" }
+const future = { ...recent, id: "future", completed_at: "2025-01-04T13:00:00Z" }
+assert.deepEqual(previousExerciseSets([old, future, newerOther, recent, live], live, liveLift).map(({ set_number, weight }) => [set_number, weight]), [[1, "85"], [3, "90"]])
+assert.deepEqual(previousExerciseSets([newerOther, future, live], live, liveLift), [])
+assert.deepEqual(previousExerciseSets([recent], live, { ...liveLift, original_exercise_id: null }), [])
+console.log("previousExerciseSets: sessão mais recente, ordem das séries e ausência de histórico validadas")

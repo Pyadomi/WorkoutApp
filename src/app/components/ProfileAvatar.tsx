@@ -5,7 +5,7 @@ export function ProfileAvatar({
   profile,
   large = false,
 }: {
-  profile: PublicProfile
+  profile: Pick<PublicProfile, "name" | "avatar">
   large?: boolean
 }) {
   const [failed, setFailed] = useState(false)
@@ -15,8 +15,8 @@ export function ProfileAvatar({
   return (
     <div
       className={`${
-        large ? "h-24 w-24 text-3xl" : "h-9 w-9 text-sm"
-      } flex shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#22a05e] bg-zinc-900 font-black text-[#22a05e]`}
+        large ? "size-20 border-2 border-forge-accent text-2xl" : "size-10 border border-forge-border text-sm"
+      } flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-forge-pill font-black text-rose-400`}
     >
       {profile.avatar && !failed ? (
         <img

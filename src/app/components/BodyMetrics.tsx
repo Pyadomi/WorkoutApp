@@ -4,6 +4,7 @@ import { supabase } from "../supabaseClient"
 
 interface BodyMetricsProps {
   userId: string
+  onSaved?: () => void
 }
 
 const classifyBmi = (bmi: number) => {
@@ -13,7 +14,7 @@ const classifyBmi = (bmi: number) => {
   return "Obesidade"
 }
 
-export function BodyMetrics({ userId }: BodyMetricsProps) {
+export function BodyMetrics({ userId, onSaved }: BodyMetricsProps) {
   const [height, setHeight] = useState("")
   const [weight, setWeight] = useState("")
   const [loading, setLoading] = useState(true)
@@ -72,6 +73,7 @@ export function BodyMetrics({ userId }: BodyMetricsProps) {
       )
       if (error) throw error
       toast.success("Informações corporais atualizadas")
+      onSaved?.()
     } catch (error) {
       console.error("Error saving body metrics:", error)
       toast.error("Não foi possível salvar as informações corporais")
@@ -81,19 +83,9 @@ export function BodyMetrics({ userId }: BodyMetricsProps) {
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-900 bg-zinc-950 p-4">
-      <p className="font-mono text-[9px] font-bold uppercase text-[#22a05e]">
-        Informações privadas
-      </p>
-      <h3 className="mt-1 text-sm font-black uppercase text-white">
-        Informações corporais
-      </h3>
-      <p className="mt-1 text-[10px] text-zinc-500">
-        Estes dados ficam visíveis apenas para você.
-      </p>
-
+    <section aria-label="Informações corporais privadas">
       {loading ? (
-        <div className="mt-4 h-20 animate-pulse rounded-xl bg-zinc-900" />
+        <p role="status" className="text-sm text-forge-muted">Carregando medidas…</p>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -145,7 +137,7 @@ export function BodyMetrics({ userId }: BodyMetricsProps) {
             type="button"
             onClick={save}
             disabled={!isValid || saving}
-            className="mt-3 w-full rounded-xl bg-[#22a05e] py-3 text-xs font-black text-black disabled:opacity-40"
+            className="mt-3 min-h-11 w-full rounded-full bg-white py-3 text-sm font-extrabold text-black disabled:opacity-40"
           >
             {saving ? "SALVANDO..." : "SALVAR INFORMAÇÕES"}
           </button>

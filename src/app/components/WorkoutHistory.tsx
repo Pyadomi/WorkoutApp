@@ -168,7 +168,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
           return (
             <div
               key={session.id}
-              className="w-full text-left bg-zinc-950 border border-zinc-900 rounded-2xl p-4 hover:border-zinc-700 transition"
+              className="w-full rounded-3xl border border-forge-border bg-forge-card p-4 text-left"
             >
               <button
                 type="button"
@@ -190,7 +190,7 @@ export function WorkoutHistory({ sessions, onDelete }: WorkoutHistoryProps) {
                     ).toLocaleDateString("pt-BR")}
                   </span>
                 </div>
-                <p className="mt-3 font-mono text-sm text-[#58c98b]">
+                <p className="mt-2 text-sm font-bold text-rose-400">
                   {session.session_exercises.length} exercícios •{" "}
                   {completedSets.length} séries •{" "}
                   {sessionVolume(session).toLocaleString("pt-BR", {

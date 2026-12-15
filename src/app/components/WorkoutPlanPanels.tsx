@@ -4,10 +4,10 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { ChevronDown, Copy, Minus, Plus, Trash2, X } from "lucide-react"
 import type { Cycle, Exercise } from "../types"
 
-export const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#58c98b]"
+export const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
 export const iconButton = `inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-zinc-300 hover:bg-zinc-800 hover:text-white disabled:text-zinc-600 disabled:hover:bg-transparent ${focus}`
-export const primary = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#22a05e] px-4 py-2.5 text-sm font-bold text-black hover:bg-[#58c98b] disabled:opacity-60 motion-safe:transition-colors ${focus}`
-export const secondary = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-zinc-800 px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-zinc-700 ${focus}`
+export const primary = `inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-extrabold text-black hover:bg-zinc-200 disabled:opacity-60 ${focus}`
+export const secondary = `inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-forge-border bg-forge-surface px-4 py-2.5 text-sm font-semibold text-zinc-100 hover:bg-forge-pill ${focus}`
 const field = `mt-2 min-h-11 w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-base text-white placeholder:text-zinc-400 ${focus}`
 
 export function PlanSheet({ title, description, children, onClose, restoreFocus }: {
