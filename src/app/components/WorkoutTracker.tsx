@@ -5,7 +5,7 @@ import type { Cycle, Session, SessionExercise, SetData, User, WorkoutDay } from 
 import { Icons } from "./Icons"
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Pencil, Play, SkipForward, Timer } from "lucide-react"
 import { previousExerciseSets } from "../workoutAnalytics"
-import { Anatomy, iconButton, panel, whiteButton } from "./ForgeShell"
+import { iconButton, panel, whiteButton } from "./ForgeShell"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
 
 interface WorkoutTrackerProps {
@@ -438,13 +438,12 @@ export function WorkoutTracker({
   if (!session) {
     return (
       <section className={`${panel} relative space-y-4 bg-linear-to-b from-[#261418] via-[#171417] p-4`}>
-        <header className="flex min-h-24 items-start justify-between gap-2">
-          <div className="min-w-0 pt-2">
+        <header className="flex items-start justify-between gap-2 pr-12">
+          <div className="min-w-0 py-2">
             <p className="text-sm font-medium text-zinc-400">{day.exercises.length} exercícios • Semana {week}</p>
             <h2 className="mt-1 break-words text-2xl font-black tracking-tight">{day.name}</h2>
             <p className="mt-1 break-words text-sm font-bold text-zinc-300">{cycle.name}</p>
           </div>
-          <Anatomy name={day.name} />
           <button onClick={onEditPlan} aria-label="Editar ficha ativa" className={`${iconButton} absolute top-2 right-2 bg-forge-pill`}><Pencil size={16} /></button>
         </header>
         <button type="button" disabled={starting || !day.exercises.length} onClick={() => startWorkout()}
@@ -453,10 +452,7 @@ export function WorkoutTracker({
         </button>
         <div className="space-y-2">
           {day.exercises.map((exercise, index) => (
-            <button key={exercise.id} disabled={starting} onClick={() => startWorkout(index)} className="flex w-full items-center gap-3 rounded-2xl p-2 text-left hover:bg-white/5 disabled:opacity-60">
-              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white" aria-hidden="true">
-                <svg width="34" height="34" viewBox="0 0 36 36"><rect x="6" y="16" width="24" height="4" rx="2" fill="#18181c" /><rect x="3" y="11" width="4" height="14" rx="1.5" fill="#e11d48" /><rect x="29" y="11" width="4" height="14" rx="1.5" fill="#e11d48" /></svg>
-              </span>
+            <button key={exercise.id} disabled={starting} onClick={() => startWorkout(index)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-white/5 disabled:opacity-60">
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sm font-extrabold">{exercise.name}</span>
                 <span className="mt-0.5 block text-sm text-forge-muted">{exercise.sets} séries • {exercise.repsTarget} reps{exercise.restSeconds ? ` • ${exercise.restSeconds}s` : ""}</span>
@@ -678,4 +674,3 @@ export function WorkoutTracker({
     </div>
   )
 }
-
