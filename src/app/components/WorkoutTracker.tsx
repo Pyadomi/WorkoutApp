@@ -4,7 +4,7 @@ import { supabase } from "../supabaseClient"
 import type { Cycle, Session, SessionExercise, SetData, User, WorkoutDay } from "../types"
 import { Icons } from "./Icons"
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Pencil, Play, SkipForward, Timer } from "lucide-react"
-import { previousExerciseSets } from "../workoutAnalytics"
+import { previousExerciseSets, workoutSessionMetrics } from "../workoutAnalytics"
 import { iconButton, panel, whiteButton } from "./ForgeShell"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
 
@@ -50,22 +50,6 @@ export function RestBar({ deadline, onChange, expanded }: { deadline: number; on
     </div>
     <button aria-label="Adicionar 15 segundos ao descanso" onClick={() => onChange(deadline + 15000)} className="size-11 rounded-full bg-white/10 text-sm font-extrabold">+15</button>
   </aside>
-}
-
-const metricsFor = (session: Session) => {
-  const sets = session.session_exercises.flatMap((exercise) => exercise.session_sets)
-  const completed = sets.filter((set) => set.completed)
-  return {
-    exercises: session.session_exercises.filter((exercise) =>
-      exercise.session_sets.some((set) => set.completed),
-    ).length,
-    sets: completed.length,
-    reps: completed.reduce((sum, set) => sum + (Number(set.reps) || 0), 0),
-    volume: completed.reduce(
-      (sum, set) => sum + (Number(set.weight) || 0) * (Number(set.reps) || 0),
-      0,
-    ),
-  }
 }
 
 export function WorkoutTracker({
@@ -129,7 +113,7 @@ export function WorkoutTracker({
     return () => onExpandedChange(false)
   }, [expanded, onExpandedChange])
 
-  const metrics = useMemo(() => (session ? metricsFor(session) : null), [session])
+  const metrics = useMemo(() => (session ? workoutSessionMetrics(session) : null), [session])
 
   const startWorkout = async (index = 0) => {
     if (changing.current) return

@@ -56,6 +56,22 @@ export const completedSessions = (sessions: Session[]) =>
 export const sessionDate = (session: Session) =>
   new Date(session.completed_at || session.date || session.created_at)
 
+export const workoutSessionMetrics = (session: Session) => {
+  const sets = session.session_exercises.flatMap((exercise) => exercise.session_sets)
+  const completed = sets.filter((set) => set.completed)
+  return {
+    exercises: session.session_exercises.filter((exercise) =>
+      exercise.session_sets.some((set) => set.completed),
+    ).length,
+    sets: completed.length,
+    reps: completed.reduce((sum, set) => sum + (Number(set.reps) || 0), 0),
+    volume: completed.reduce(
+      (sum, set) => sum + (Number(set.weight) || 0) * (Number(set.reps) || 0),
+      0,
+    ),
+  }
+}
+
 const dayInUserTimezone = (date: Date) =>
   Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
   (24 * 60 * 60 * 1000)

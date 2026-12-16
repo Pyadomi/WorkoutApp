@@ -5,13 +5,14 @@ import {
   createPostComment,
   deletePost,
   deletePostComment,
-  sharePost,
   togglePostLike,
   updatePost,
 } from "../social"
 import { Post, User } from "../types"
 import { Icons } from "./Icons"
 import { ProfileAvatar } from "./ProfileAvatar"
+import { PostShareDialog } from "./ShareDialogs"
+import { Dialog, DialogTrigger } from "./ui/dialog"
 
 interface PostCardProps {
   post: Post
@@ -41,6 +42,8 @@ export function PostCard({
   const [editPhoto, setEditPhoto] = useState<File | null>(null)
   const [removePhoto, setRemovePhoto] = useState(false)
   const [failedPhoto, setFailedPhoto] = useState("")
+  const [sharing, setSharing] = useState(false)
+  const shareButton = useRef<HTMLButtonElement>(null)
   const isOwner = post.user_id === currentUser.id
   const timestamp = post.created_at ? new Date(post.created_at) : null
   const minutes = timestamp ? Math.floor((Date.now() - timestamp.getTime()) / 60000) : NaN
@@ -110,23 +113,6 @@ export function PostCard({
     }
   }
 
-  const handleShare = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      const result = await sharePost(post)
-      if (result === "copied") toast.success("Link da publicação copiado")
-      else toast.success("Link enviado para compartilhamento")
-    } catch (error: any) {
-      if (error?.name !== "AbortError") {
-        console.error("Error sharing post:", error)
-        toast.error("Não foi possível compartilhar a publicação")
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const handleDelete = async () => {
     if (
       busy || !isOwner ||
@@ -189,6 +175,7 @@ export function PostCard({
   }
 
   return (
+    <Dialog open={sharing} onOpenChange={setSharing}>
     <article
       aria-busy={busy}
       onClick={openFromCard}
@@ -344,15 +331,17 @@ export function PostCard({
             {post.comments?.length || 0}
           </span>
         </button>
-        <button
-          type="button"
-          onClick={handleShare}
-          disabled={busy}
-          className="grid size-11 place-items-center rounded-full text-forge-muted hover:text-white"
-          aria-label="Compartilhar publicação"
-        >
-          <Icons.Share2 />
-        </button>
+        <DialogTrigger asChild>
+          <button
+            ref={shareButton}
+            type="button"
+            disabled={busy}
+            className="grid size-11 place-items-center rounded-full text-forge-muted hover:text-white focus-visible:outline-2 focus-visible:outline-forge-accent"
+            aria-label="Compartilhar publicação"
+          >
+            <Icons.Share2 />
+          </button>
+        </DialogTrigger>
         {onOpen && <button type="button" onClick={onOpen} className="ml-auto min-h-11 rounded-lg text-sm font-extrabold text-rose-400">Ver treino</button>}
       </div>
 
@@ -403,5 +392,7 @@ export function PostCard({
         </button>
       </div>}
     </article>
+    {sharing && <PostShareDialog post={post} onReturnFocus={() => shareButton.current?.focus()} />}
+    </Dialog>
   )
 }

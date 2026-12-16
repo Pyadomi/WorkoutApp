@@ -289,18 +289,3 @@ export async function updatePost(
     throw error
   }
 }
-
-export async function sharePost(post: Post) {
-  const url = `${window.location.origin}${window.location.pathname}#/post/${post.id}`
-  if (navigator.share) {
-    await navigator.share({
-      title: `${post.user_name} no Workout App`,
-      text: post.caption || post.workout_name,
-      url,
-    })
-    return "shared"
-  }
-
-  await navigator.clipboard.writeText(url)
-  return "copied"
-}
