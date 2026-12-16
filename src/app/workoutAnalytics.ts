@@ -1,4 +1,5 @@
 import type { Session, SessionExercise, SetData } from "./types"
+import { exerciseDisplayName, resolveExerciseSnapshotIdentity } from "./exerciseIdentity"
 
 export interface ValidSet {
   weight: number
@@ -25,7 +26,6 @@ export interface PerformanceRecord {
 
 export interface ExerciseHistory {
   key: string
-  exerciseId: string | null
   name: string
   entries: ExerciseEntry[]
   maxWeight: PerformanceRecord | null
@@ -188,24 +188,31 @@ export const buildExerciseHistories = (
   sessions: Session[],
 ): ExerciseHistory[] => {
   const histories = new Map<string, {
-    exerciseId: string | null
     name: string
     entries: ExerciseEntry[]
   }>()
 
-  completedSessions(sessions).forEach((session) => {
+  const uniqueSessions = new Map(completedSessions(sessions).map((session) => [session.id, session]))
+  uniqueSessions.forEach((session) => {
+    const sessionGroups = new Map<string, { name: string; sets: ValidSet[] }>()
     session.session_exercises.forEach((exercise) => {
       const sets = validSets(exercise)
       if (!sets.length) return
 
-      // Legacy exercises without a stable original id remain isolated rather
-      // than being merged by a potentially ambiguous display name.
-      const key = exercise.original_exercise_id
-        ? `exercise:${exercise.original_exercise_id}`
-        : `legacy:${exercise.id}`
+      // Only fall back to a legacy reference when there is no recoverable name.
+      const identity = resolveExerciseSnapshotIdentity(exercise)
+      const key = identity?.key ??
+        `legacy-exercise:${JSON.stringify([session.user_id, exercise.original_exercise_id || exercise.id])}`
+      const group = sessionGroups.get(key) ?? {
+        name: identity?.label ?? (exerciseDisplayName(exercise.exercise_name) || "Exercício removido"),
+        sets: [],
+      }
+      group.sets.push(...sets)
+      sessionGroups.set(key, group)
+    })
+    sessionGroups.forEach(({ name, sets }, key) => {
       const current = histories.get(key) || {
-        exerciseId: exercise.original_exercise_id || null,
-        name: exercise.exercise_name,
+        name,
         entries: [],
       }
       current.entries.push({

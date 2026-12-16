@@ -1,9 +1,7 @@
 import { supabase } from "./supabaseClient"
 
-export {
-  exerciseTargets,
-  resolveExerciseGoalKey,
-} from "./exerciseTargets"
+export { exerciseTargets } from "./exerciseTargets"
+export { resolveExerciseGoalKey } from "./exerciseIdentity"
 
 export type WeighIn = { id: string; recorded_on: string; weight_kg: number; created_at: string }
 export type Goal = {
