@@ -1,5 +1,5 @@
 {
-  "description": "A strength-training app for tracking workouts, custom plans, and progress, with a consistency indicator that respects rest days.",
+  "description": "Redefit helps fitness enthusiasts share completed workout stats as custom cards and send feed posts to Instagram, WhatsApp, and other apps.",
   "robots": {
     "index": false
   },

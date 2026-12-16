@@ -13,6 +13,7 @@ import { loadExplorePosts, loadFeedPosts } from "./social"
 import { toast } from "sonner"
 import { WorkoutPlans } from "./components/WorkoutPlans"
 import { RestBar, WorkoutTracker } from "./components/WorkoutTracker"
+import { WorkoutShareDialog } from "./components/ShareDialogs"
 import { EvolutionDashboard } from "./components/EvolutionDashboard"
 import { BodyEvolution, PersonalGoals } from "./components/BodyEvolution"
 import { ChevronDown, CircleUserRound, Dumbbell, Folder, FolderKanban, History, Home, LogOut, Plus, Search, SquarePen, TrendingUp } from "lucide-react"
@@ -54,6 +55,8 @@ export default function WorkoutApp() {
   const [selectedDate, setSelectedDate] = useState(() => new Date().toDateString())
   const [restDeadline, setRestDeadline] = useState(0)
   const [sessionExpanded, setSessionExpanded] = useState(false)
+  const [workoutToShare, setWorkoutToShare] = useState<Session | null>(null)
+  const historyButton = useRef<HTMLButtonElement>(null)
   const [compose, setCompose] = useState(false)
   const [caption, setCaption] = useState("")
   const [postPhoto, setPostPhoto] = useState<File | null>(null)
@@ -122,6 +125,7 @@ export default function WorkoutApp() {
     setExplorePosts([])
     setExploreStatus("loading")
     setRestDeadline(0)
+    setWorkoutToShare(null)
     setCompose(false)
     setCaption("")
     setPostPhoto(null)
@@ -628,7 +632,7 @@ export default function WorkoutApp() {
         <div inert={inert} className={evolution ? "sticky top-0 z-20 bg-forge-bg pt-[env(safe-area-inset-top)]" : undefined}>
           <ForgeHeader title={headerTitle} count={consistency} action={
             workout ? <>
-              <button className={iconButton} aria-label="Histórico de treinos" onClick={() => navigate("/historico")}><History size={19} /></button>
+              <button ref={historyButton} className={iconButton} aria-label="Histórico de treinos" onClick={() => navigate("/historico")}><History size={19} /></button>
               <button className={iconButton} aria-label="Minhas fichas" onClick={() => openPlans()}><FolderKanban size={19} /></button>
             </> : feedScreen ? <button className={iconButton} aria-label="Buscar perfis" onClick={() => navigate("/search", { state: { from: location.pathname } })}><Search size={20} /></button>
               : evolution ? <button className="min-h-11 px-2 text-sm font-bold text-forge-positive" onClick={() => navigate("/peso", { state: { newWeight: Date.now() } })}>+ Peso</button>
@@ -742,7 +746,10 @@ export default function WorkoutApp() {
                     : undefined
                 }
                 onSessionChanged={() => loadUserData(user.id)}
-                onCompleted={async (session, photo) => { await handleWorkoutCompleted(session, photo) }}
+                onCompleted={async (session, photo) => {
+                  setWorkoutToShare(session)
+                  await handleWorkoutCompleted(session, photo)
+                }}
               />
               <p className="text-sm text-forge-muted">Progresso da ficha: {progress.done}/{progress.total} ({progress.percent}%)</p>
               {!sessionExpanded && <button aria-label="Editar ficha e adicionar exercícios" onClick={() => openPlans(activeCycle.id)} className={fab}><Plus /></button>}
@@ -877,6 +884,13 @@ export default function WorkoutApp() {
 
         </main>
         <RestBar deadline={restDeadline} onChange={setRestDeadline} expanded={sessionExpanded} />
+        {workout && workoutToShare?.user_id === user.id && (
+          <WorkoutShareDialog
+            session={workoutToShare}
+            onClose={() => setWorkoutToShare(null)}
+            onReturnFocus={() => historyButton.current?.focus()}
+          />
+        )}
       </div>
     </>
   )
