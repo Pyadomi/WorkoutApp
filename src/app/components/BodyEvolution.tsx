@@ -173,6 +173,8 @@ export function BodyEvolution({ userId, openRequest }: { userId: string; openReq
 }
 
 type GoalDraft = { goal?: Goal; kind: Goal["kind"]; exercise: string; target: string }
+const goalExerciseKey = (goal?: Goal) =>
+  resolveExerciseGoalKey(goal?.exercise_key ?? null, goal?.exercise_label)
 
 export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { userId: string; cycles: Cycle[]; sessions: Session[]; trainingReady: boolean }) {
   const store = useRows<Goal>("personal_goals", userId, goalColumns)
@@ -183,26 +185,27 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
   const [validation, setValidation] = useState("")
   const opening = draft ? draft.goal?.id ?? "new" : null
   const targetInput = useRef<HTMLInputElement>(null)
+  const draftGoalKey = goalExerciseKey(draft?.goal)
   useEffect(() => { if (opening) targetInput.current?.focus() }, [opening])
   const baseline = draft?.goal ? draft.goal.initial_kg : latest
   const open = (goal?: Goal) => {
     store.clearError()
     setValidation("")
-    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: resolveExerciseGoalKey(goal?.exercise_key ?? null) ?? "", target: goal ? String(goal.target_kg) : "" })
+    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: goalExerciseKey(goal) ?? "", target: goal ? String(goal.target_kg) : "" })
   }
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!draft) return
     const target = Number(draft.target)
     const exercise = exercises.find((item) => item.key === draft.exercise)
-    const retained = Boolean(draft.goal?.exercise_key === draft.exercise)
+    const retained = draftGoalKey !== null && draftGoalKey === draft.exercise
     if (!Number.isFinite(target) || target <= 0 || target > 999999.99) return setValidation("Informe uma carga ou peso válido em kg.")
     if (draft.kind === "weight" && (baseline === null || target < 20 || target > 400 || target === Number(baseline))) {
       return setValidation(baseline === null ? "Registre uma pesagem antes de criar a meta." : "Informe um peso entre 20 e 400 kg, diferente do peso inicial.")
     }
     if (draft.kind === "load" && !exercise && !retained) return setValidation("Selecione um exercício.")
     setValidation("")
-    const fields = { target_kg: target, exercise_key: draft.kind === "load" ? draft.exercise : null, exercise_label: draft.kind === "load" ? exercise?.label.slice(0, 300) ?? draft.goal?.exercise_label : null }
+    const fields = { target_kg: target, exercise_key: draft.kind === "load" ? exercise?.key ?? draft.goal?.exercise_key : null, exercise_label: draft.kind === "load" ? exercise?.label.slice(0, 300) ?? draft.goal?.exercise_label : null }
     if (await store.mutate(draft.goal ? fields : { ...fields, kind: draft.kind, initial_kg: draft.kind === "weight" ? baseline : null },
       draft.goal ? "Meta atualizada" : "Meta criada", draft.goal?.id)) setDraft(null)
   }
@@ -226,7 +229,7 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
         <label className="grid gap-1 text-sm text-zinc-300">{draft.kind === "weight" ? "Peso desejado (kg)" : "Carga-alvo (kg)"}<input ref={targetInput} className={control} type="number" inputMode="decimal" required step="0.01" min={draft.kind === "weight" ? "20" : "0.01"} max={draft.kind === "weight" ? "400" : "999999.99"} value={draft.target} onChange={(event) => setDraft({ ...draft, target: event.target.value })} /></label>
         {draft.kind === "load" ? <label className="grid min-w-0 gap-1 text-sm text-zinc-300 sm:col-span-2">Exercício<select className={`${control} w-full`} required value={draft.exercise} onChange={(event) => setDraft({ ...draft, exercise: event.target.value })}>
           <option value="">{exercises.length ? "Selecione um exercício" : "Nenhum exercício disponível"}</option>
-          {!!draft.goal?.exercise_key && !exercises.some((entry) => entry.key === draft.goal?.exercise_key) && <option value={draft.goal.exercise_key}>{draft.goal.exercise_label}</option>}
+          {draftGoalKey && !exercises.some((entry) => entry.key === draftGoalKey) && <option value={draftGoalKey}>{draft.goal?.exercise_label}</option>}
           {exercises.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
         </select></label> : <p className="text-sm text-zinc-400 sm:col-span-2">{baseline == null ? "Registre uma pesagem antes de criar a meta." : `Peso inicial: ${kg(baseline)}.`}</p>}
         <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary}>{store.busy ? "Salvando…" : "Salvar meta"}</button><button type="button" className={secondary} onClick={() => { setDraft(null); setValidation(""); store.clearError() }}>Cancelar</button></div>
@@ -239,7 +242,7 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
         {done && <h2 className="text-sm font-bold text-forge-muted">Metas concluídas</h2>}
         {!list.length && <p className={`${panel} text-sm text-zinc-400`}>{done ? "As metas que você concluir aparecerão aqui." : "Nenhuma meta em andamento. Crie uma meta de peso ou de carga para começar."}</p>}
         {list.map((goal) => {
-          const exercise = goal.kind === "load" ? exercises.find((item) => item.key === resolveExerciseGoalKey(goal.exercise_key)) : undefined
+          const exercise = goal.kind === "load" ? exercises.find((item) => item.key === goalExerciseKey(goal)) : undefined
           const current = goal.kind === "weight" ? latest : exercise?.best ?? null
           const { percent, reached } = goalProgress(goal, current)
           const title = goal.kind === "weight" ? (Number(goal.target_kg) > Number(goal.initial_kg) ? "Ganhar peso" : "Perder peso") : exercise?.label ?? goal.exercise_label

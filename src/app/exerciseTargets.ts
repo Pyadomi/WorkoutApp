@@ -1,25 +1,16 @@
 import type { Cycle, Session } from "./types"
 import { completedSessions, validSets } from "./workoutAnalytics"
+import { exerciseDisplayName, exerciseKeyPrefix, globalExerciseKey, hasExerciseSnapshotName } from "./exerciseIdentity"
 
-const GLOBAL_EXERCISE_PREFIX = "exercise:"
+export { globalExerciseKey } from "./exerciseIdentity"
 
-export const exerciseDisplayName = (name: string) =>
-  name.trim().replace(/\s+/g, " ")
-
-export const normalizeExerciseName = (name: string) =>
-  exerciseDisplayName(name)
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLocaleLowerCase("pt-BR")
-
-export const globalExerciseKey = (name: string) =>
-  `${GLOBAL_EXERCISE_PREFIX}${normalizeExerciseName(name)}`
-
-export function resolveExerciseGoalKey(key: string | null) {
-  if (!key || key.startsWith(GLOBAL_EXERCISE_PREFIX)) return key
+export function resolveExerciseGoalKey(key: string | null, label?: string | null) {
+  if (!key || key.startsWith(exerciseKeyPrefix)) return key
+  // The previous global key stripped accents; recover the spelling from the saved label.
+  if (key.startsWith("exercise:")) return label?.trim() ? globalExerciseKey(label) : key
   try {
     const legacy = JSON.parse(key)
-    return Array.isArray(legacy) && typeof legacy[3] === "string"
+    return Array.isArray(legacy) && typeof legacy[3] === "string" && legacy[3].trim()
       ? globalExerciseKey(legacy[3])
       : key
   } catch {
@@ -54,6 +45,7 @@ export function exerciseTargets(cycles: Cycle[], sessions: Session[]) {
   )
   completedSessions(sessions).forEach((session) =>
     session.session_exercises.forEach((exercise) => {
+      if (!hasExerciseSnapshotName(exercise)) return
       const sets = validSets(exercise)
       put(
         exercise.exercise_name,

@@ -5,7 +5,7 @@ import {
   resolveExerciseGoalKey,
 } from "./exerciseTargets"
 import type { Cycle, Session, SessionExercise, SetData } from "./types"
-import { previousExerciseSets, workoutStreakCount } from "./workoutAnalytics"
+import { buildExerciseHistories, previousExerciseSets, workoutStreakCount } from "./workoutAnalytics"
 import { buildEvolutionSummary } from "./evolutionSummary"
 
 const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
@@ -64,7 +64,7 @@ const validSet = (weight: string): SetData => ({
 })
 
 const currentCycles = [
-  cycle("b", "bench-b", "  SUPÍNO   Reto Barra "),
+  cycle("b", "bench-b", "  SUPINO   Reto Barra "),
   cycle("c", "bench-c", "Supino Reto Barra"),
   cycle("legs", "hack", "Hack Squat"),
   cycle("legs-2", "squat", "Agachamento Livre"),
@@ -73,7 +73,7 @@ const currentCycles = [
 const history = [
   session("a", [sessionExercise("a", "Supino Reto Barra", [validSet("80")])]),
   session("b", [sessionExercise("b", "supino reto barra", [validSet("90")])]),
-  session("c", [sessionExercise("c", "SUPINO RÉTO BARRA", [validSet("85")])]),
+  session("c", [sessionExercise("c", "SUPINO RETO BARRA", [validSet("85")])]),
   session("history-only", [
     sessionExercise("history-only", "Stiff / RDL", [validSet("100")]),
   ]),
@@ -99,7 +99,7 @@ assert.equal(bench?.best, 90, "usa a maior carga válida entre todas as fichas")
 assert.equal(
   targets.filter((target) => target.key === bench?.key).length,
   1,
-  "consolida o exercício repetido e normaliza caixa, espaços e acentos",
+  "consolida o exercício repetido e normaliza caixa e espaços",
 )
 assert.ok(
   targets.some((target) => target.label === "Stiff / RDL" && target.best === 100),
@@ -205,3 +205,67 @@ assert.equal(buildEvolutionSummary([improved], 4, summaryNow).trend, "insufficie
 assert.equal(buildEvolutionSummary([improved], 4, summaryNow).recordCount, 0)
 assert.equal(buildEvolutionSummary([], 4, summaryNow).trend, "insufficient")
 console.log("evolutionSummary: períodos, comparações, recordes, 1RM e totais validados")
+
+const upper = cycle("upper", "upper-hack", "Hack Squat")
+const lower = cycle("lower", "lower-hack", "  HACK\tSquat ")
+upper.days[0].name = "Upper"
+lower.days[0].name = "Lower"
+upper.days[0].exercises.push({ id: "bench-1", name: "Supino Reto", sets: 4, repsTarget: "8" })
+lower.days[0].exercises.push({ id: "bench-2", name: " supino  reto ", sets: 2, repsTarget: "12" })
+const snapshot = (id: string, name: string, weight: string, originalId: string | null) => ({
+  ...sessionExercise(id, name, [validSet(weight)]),
+  original_exercise_id: originalId,
+})
+const deleted = {
+  ...session("deleted", [
+    snapshot("deleted-hack", "Hack Squat", "100", null),
+    snapshot("deleted-bench", "Supino Reto", "60", "bench-1"),
+  ]),
+  completed_at: new Date(2025, 0, 3, 10).toISOString(),
+}
+const fresh = {
+  ...session("fresh", [
+    snapshot("new-hack", lower.days[0].exercises[0].name, "120", "lower-hack"),
+    snapshot("second-hack", "hack squat", "110", "another-hack"),
+    snapshot("new-bench", "SUPINO RETO", "75", "bench-2"),
+    snapshot("renamed-bench", "Supino Inclinado", "160", "bench-1"),
+    { ...snapshot("unnamed-1", "Exercício removido", "50", "unrelated-1"), reps_target: "—" },
+    { ...snapshot("unnamed-2", "Exercício removido", "200", "unrelated-2"), reps_target: "—" },
+  ]),
+  cycle_id: lower.id,
+  day_id: lower.days[0].id,
+  day_name_snapshot: lower.days[0].name,
+  completed_at: new Date(2025, 1, 3, 10).toISOString(),
+}
+const groupedSessions = [deleted, fresh, fresh]
+const sourceBefore = structuredClone({ plans: [upper, lower], groupedSessions })
+const groupedTargets = exerciseTargets([upper, lower], groupedSessions)
+const groupedHistories = buildExerciseHistories(groupedSessions)
+const hackKey = globalExerciseKey("Hack Squat")
+const hackEntries = groupedHistories.find(({ key }) => key === hackKey)?.entries
+assert.deepEqual(hackEntries?.map(({ sessionId, volume, sets }) => [sessionId, volume, sets.length]), [
+  ["deleted", 800, 1], ["fresh", 1840, 2],
+], "preserva todas as séries, com um ponto por treino e sem duplicar sessões")
+assert.equal(groupedTargets.filter(({ key }) => key === hackKey).length, 1)
+assert.equal(groupedTargets.find(({ key }) => key === hackKey)?.best, 120)
+assert.equal(groupedHistories.find(({ key }) => key === hackKey)?.maxWeight?.previous, 100)
+assert.deepEqual(groupedHistories.find(({ key }) => key === globalExerciseKey("Supino Reto"))?.entries.map(({ maxWeight }) => maxWeight), [60, 75])
+assert.equal(groupedHistories.find(({ key }) => key === globalExerciseKey("Supino Inclinado"))?.maxWeight?.value, 160)
+assert.equal(groupedHistories.filter(({ name }) => name === "Exercício removido").length, 2)
+assert.notEqual(globalExerciseKey("Supino Reto"), globalExerciseKey("Supíno Reto"))
+assert.notEqual(globalExerciseKey("Hack Squat"), globalExerciseKey("Hack-Squat"))
+assert.equal(globalExerciseKey("Tração"), globalExerciseKey("TRAC\u0327A\u0303O"))
+assert.equal(resolveExerciseGoalKey("exercise:supino reto", "Supíno Reto"), globalExerciseKey("Supíno Reto"))
+const hackGoalKey = resolveExerciseGoalKey("exercise:hack squat", "Hack Squat")
+assert.equal(groupedTargets.find(({ key }) => key === hackGoalKey)?.best, 120, "meta antiga usa o recorde consolidado")
+const groupedSummary = buildEvolutionSummary(groupedSessions, 4, summaryNow)
+const chartEntry = groupedSummary.histories.find(({ key }) => key === hackKey)
+assert.equal(chartEntry?.previousBest?.maxWeight, 100)
+assert.deepEqual(chartEntry?.entries.map(({ maxWeight, volume, records }) => [maxWeight, volume, records]), [[120, 1840, ["Carga"]]])
+assert.equal(groupedSummary.current.sets, 6)
+assert.deepEqual({ plans: [upper, lower], groupedSessions }, sourceBefore, "a leitura não altera fichas nem sessões")
+upper.days[0].exercises[0] = { ...upper.days[0].exercises[0], name: "Hack Squat Pausado", sets: 5, repsTarget: "6", restSeconds: 90 }
+assert.deepEqual(lower, sourceBefore.plans[1], "edição da prescrição permanece local à ficha")
+assert.deepEqual(groupedSessions, sourceBefore.groupedSessions, "renomear ficha não reescreve o histórico")
+assert.equal(exerciseTargets([upper], groupedSessions).find(({ key }) => key === hackKey)?.best, 120)
+console.log("Identidade global: fichas, dias, metas legadas, snapshots, volume e recordes validados")
