@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
-import {
-  exerciseTargets,
-  globalExerciseKey,
-  resolveExerciseGoalKey,
-} from "./exerciseTargets"
+import { exerciseTargets } from "./exerciseTargets"
+import { resolveExerciseGoalKey, resolveExerciseIdentity, resolveExerciseSnapshotIdentity } from "./exerciseIdentity"
 import type { Cycle, Session, SessionExercise, SetData } from "./types"
 import { buildExerciseHistories, previousExerciseSets, workoutStreakCount } from "./workoutAnalytics"
 import { buildEvolutionSummary } from "./evolutionSummary"
+
+const globalExerciseKey = (name: string) => resolveExerciseIdentity(name)?.key
 
 const cycle = (id: string, exerciseId: string, name: string): Cycle => ({
   id,
@@ -252,7 +251,7 @@ assert.equal(groupedHistories.find(({ key }) => key === hackKey)?.maxWeight?.pre
 assert.deepEqual(groupedHistories.find(({ key }) => key === globalExerciseKey("Supino Reto"))?.entries.map(({ maxWeight }) => maxWeight), [60, 75])
 assert.equal(groupedHistories.find(({ key }) => key === globalExerciseKey("Supino Inclinado"))?.maxWeight?.value, 160)
 assert.equal(groupedHistories.filter(({ name }) => name === "Exercício removido").length, 2)
-assert.notEqual(globalExerciseKey("Supino Reto"), globalExerciseKey("Supíno Reto"))
+assert.equal(globalExerciseKey("Supino Reto"), globalExerciseKey("Supíno Reto"))
 assert.notEqual(globalExerciseKey("Hack Squat"), globalExerciseKey("Hack-Squat"))
 assert.equal(globalExerciseKey("Tração"), globalExerciseKey("TRAC\u0327A\u0303O"))
 assert.equal(resolveExerciseGoalKey("exercise:supino reto", "Supíno Reto"), globalExerciseKey("Supíno Reto"))
@@ -269,3 +268,64 @@ assert.deepEqual(lower, sourceBefore.plans[1], "edição da prescrição permane
 assert.deepEqual(groupedSessions, sourceBefore.groupedSessions, "renomear ficha não reescreve o histórico")
 assert.equal(exerciseTargets([upper], groupedSessions).find(({ key }) => key === hackKey)?.best, 120)
 console.log("Identidade global: fichas, dias, metas legadas, snapshots, volume e recordes validados")
+
+const lateralKey = globalExerciseKey("Elevação Lateral")
+assert.equal(lateralKey, globalExerciseKey("  ELEVACAO\tLATERAL "))
+assert.equal(lateralKey, globalExerciseKey("Elevac\u0327a\u0303o Lateral"))
+for (const variant of ["HACK SQUAT", "Hack Squat", "HackSquat", "hacksquat"]) {
+  assert.deepEqual(resolveExerciseIdentity(variant), { key: hackKey, label: "Hack Squat" })
+}
+const frontKey = globalExerciseKey("Front Squat")
+assert.notEqual(frontKey, hackKey)
+assert.notEqual(globalExerciseKey("Hack Squat ou Front Squat"), hackKey)
+assert.equal(resolveExerciseGoalKey("exercise-name:elevação lateral"), lateralKey)
+assert.equal(resolveExerciseGoalKey("exercise-name:hacksquat"), hackKey)
+assert.equal(resolveExerciseGoalKey("exercise:hacksquat"), hackKey)
+assert.equal(resolveExerciseGoalKey(JSON.stringify(["cycle", "day", "id", "HackSquat"])), hackKey)
+
+const affectedSessionId = "3737d5b2-fe16-406c-929f-f038a5d5a456"
+const correctedSnapshot = {
+  ...snapshot("b2e1585d-dd50-4c23-a6ac-0f192dd70d68", "Hack Squat ou Front Squat", "140", "200de14d-af79-4177-bdd0-0232c2d76825"),
+  session_id: affectedSessionId,
+}
+const otherSnapshot = { ...correctedSnapshot, id: "another-row", session_sets: [validSet("300")] }
+assert.equal(resolveExerciseSnapshotIdentity(correctedSnapshot)?.key, hackKey)
+assert.equal(resolveExerciseSnapshotIdentity(otherSnapshot)?.key, globalExerciseKey(otherSnapshot.exercise_name))
+assert.equal(resolveExerciseSnapshotIdentity({ ...correctedSnapshot, exercise_name: "Front Squat" })?.key, frontKey)
+assert.notEqual(resolveExerciseSnapshotIdentity({ ...correctedSnapshot, session_id: "another-session" })?.key, hackKey)
+
+const aliasBaseline = {
+  ...session("alias-baseline", [
+    snapshot("old-lateral", "Elevacao Lateral", "8", null),
+    snapshot("old-hack-alias", "hacksquat", "110", null),
+  ]),
+  completed_at: new Date(2025, 1, 1, 10).toISOString(),
+}
+const aliasRecent = {
+  ...session(affectedSessionId, [
+    correctedSnapshot,
+    otherSnapshot,
+    snapshot("legitimate-front", "Front Squat", "180", null),
+    snapshot("recent-lateral", "Elevação Lateral", "10", null),
+  ]),
+  completed_at: new Date(2025, 1, 3, 10).toISOString(),
+}
+const aliasSessions = [aliasBaseline, aliasRecent, aliasRecent]
+const aliasSessionsBefore = structuredClone(aliasSessions)
+const aliasSummary = buildEvolutionSummary(aliasSessions, 4, summaryNow)
+const aliasTargets = exerciseTargets([cycle("alias-plan", "alias-hack", "HackSquat")], aliasSessions)
+const hackHistory = aliasSummary.histories.find(({ key }) => key === hackKey)
+assert.equal(hackHistory?.name, "Hack Squat")
+assert.deepEqual(hackHistory?.entries.map(({ maxWeight, volume, records }) => [maxWeight, volume, records]), [
+  [110, 880, []], [140, 1120, ["Carga"]],
+])
+assert.deepEqual(aliasSummary.histories.find(({ key }) => key === lateralKey)?.entries.map(({ maxWeight }) => maxWeight), [8, 10])
+assert.equal(aliasSummary.histories.find(({ key }) => key === frontKey)?.maxWeight?.value, 180)
+assert.deepEqual(aliasTargets.find(({ key }) => key === resolveExerciseGoalKey("exercise-name:hacksquat")), {
+  key: hackKey, label: "Hack Squat", best: 140,
+})
+assert.equal(aliasSummary.recordCount, 2)
+assert.equal(aliasSummary.current.sets, 6)
+assert.equal(aliasSummary.current.volume, 5984)
+assert.deepEqual(aliasSessions, aliasSessionsBefore)
+console.log("Normalização, aliases, correção pontual e reaproveitamento dos dados de evolução validados")

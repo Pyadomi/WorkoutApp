@@ -1,5 +1,5 @@
 import type { Session, SessionExercise, SetData } from "./types"
-import { exerciseDisplayName, globalExerciseKey, hasExerciseSnapshotName } from "./exerciseIdentity"
+import { exerciseDisplayName, resolveExerciseSnapshotIdentity } from "./exerciseIdentity"
 
 export interface ValidSet {
   weight: number
@@ -200,11 +200,11 @@ export const buildExerciseHistories = (
       if (!sets.length) return
 
       // Only fall back to a legacy reference when there is no recoverable name.
-      const key = hasExerciseSnapshotName(exercise)
-        ? globalExerciseKey(exercise.exercise_name)
-        : `legacy-exercise:${JSON.stringify([session.user_id, exercise.original_exercise_id || exercise.id])}`
+      const identity = resolveExerciseSnapshotIdentity(exercise)
+      const key = identity?.key ??
+        `legacy-exercise:${JSON.stringify([session.user_id, exercise.original_exercise_id || exercise.id])}`
       const group = sessionGroups.get(key) ?? {
-        name: exerciseDisplayName(exercise.exercise_name) || "Exercício removido",
+        name: identity?.label ?? (exerciseDisplayName(exercise.exercise_name) || "Exercício removido"),
         sets: [],
       }
       group.sets.push(...sets)
