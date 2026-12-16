@@ -17,6 +17,8 @@ import { ConnectionType, FollowListDialog } from "./FollowListDialog"
 import { Icons } from "./Icons"
 import { PostCard } from "./PostCard"
 import { ProfileAvatar } from "./ProfileAvatar"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
+import { panel, whiteButton } from "./ForgeShell"
 
 interface ProfilePageProps {
   username: string
@@ -25,6 +27,8 @@ interface ProfilePageProps {
   onBack: () => void
   onFollowingChanged: () => void
   onPostUpdated: (post: Post) => void
+  onPostDeleted: (postId: string) => void
+  workoutCount?: number
 }
 
 const PROFILE_FIELDS = "id,name,username,bio,avatar,created_at"
@@ -45,6 +49,8 @@ export function ProfilePage({
   onBack,
   onFollowingChanged,
   onPostUpdated,
+  onPostDeleted,
+  workoutCount,
 }: ProfilePageProps) {
   const navigate = useNavigate()
   const [profile, setProfile] = useState<User | null>(null)
@@ -377,56 +383,28 @@ export function ProfilePage({
 
   return (
     <div className="flex flex-col gap-4">
-      <section className="overflow-hidden rounded-2xl border border-zinc-900 bg-zinc-950">
-        <div className="h-20 bg-[radial-gradient(circle_at_top_right,rgba(34,160,94,0.28),transparent_52%),linear-gradient(135deg,#101614,#090909)]" />
-        <div className="-mt-12 px-5 pb-5">
-          <div className="flex items-end justify-between">
+      <section className={`${panel} space-y-4 p-5`}>
+          <div className="flex items-center gap-4">
             <ProfileAvatar
               profile={{ ...profile, avatar: avatarPreview || profile.avatar }}
               large
             />
-            <div className="mb-1 flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                onClick={copyProfileLink}
-                className="flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-[10px] font-bold text-zinc-300"
-              >
-                <Icons.Share2 />
-                {copied ? "COPIADO" : "COPIAR LINK"}
-              </button>
-              {isOwner && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setEditing((value) => !value)}
-                  className="rounded-xl bg-[#22a05e] px-3 py-2 text-[10px] font-black text-black"
-                >
-                  {editing ? "CANCELAR" : "EDITAR"}
-                </button>
-              )}
-              {!isOwner && (
-                <FollowButton
-                  isFollowing={isFollowing}
-                  loading={followLoading}
-                  onClick={toggleFollow}
-                />
-              )}
-            </div>
-          </div>
-
-          {!editing ? (
-            <div className="mt-3">
-              <h2 className="text-xl font-black text-white">{profile.name}</h2>
-              <p className="font-mono text-xs text-[#22a05e]">
+            <div className="min-w-0">
+              <h2 className="break-words text-lg font-black leading-tight text-white">{profile.name}</h2>
+              <p className="break-words text-sm font-bold text-rose-400">
                 @{profile.username}
               </p>
-              <p className="mt-3 max-w-sm text-sm leading-relaxed text-zinc-400">
+              <p className="mt-1.5 break-words text-sm leading-relaxed text-forge-muted">
                 {profile.bio ||
                   "Este atleta ainda não adicionou uma biografia."}
               </p>
             </div>
-          ) : (
-            <div className="mt-4 space-y-3">
+          </div>
+          {isOwner && <Dialog open={editing} onOpenChange={(open) => { if (!saving) setEditing(open) }}>
+            <DialogContent>
+            <DialogTitle>Editar perfil</DialogTitle>
+            <DialogDescription>Atualize sua apresentação e suas informações privadas.</DialogDescription>
+            <div className="space-y-3">
               <label className="block">
                 <span className="mb-1 block text-[10px] font-mono text-zinc-500">
                   FOTO DE PERFIL
@@ -554,14 +532,14 @@ export function ProfilePage({
                 type="button"
                 disabled={saving}
                 onClick={saveProfile}
-                className="w-full rounded-xl bg-[#22a05e] py-3 text-xs font-black text-black disabled:opacity-50"
+                className={`${whiteButton} w-full`}
               >
                 {saving ? "SALVANDO..." : "SALVAR ALTERAÇÕES"}
               </button>
             </div>
-          )}
-        </div>
-        <div className="grid grid-cols-3 border-t border-zinc-900">
+            </DialogContent>
+          </Dialog>}
+        <div className="grid grid-cols-3 border-t border-forge-border pt-3">
           <button
             type="button"
             onClick={() => setActiveList("followers")}
@@ -586,24 +564,20 @@ export function ProfilePage({
               Seguindo
             </p>
           </button>
-          <div className="py-3 text-center">
-            <p className="text-lg font-black text-white">{posts.length}</p>
-            <p className="font-mono text-[9px] uppercase text-zinc-500">
-              Treinos
-            </p>
-          </div>
+          {isOwner ? <button onClick={() => navigate("/historico")} className="min-h-11 rounded-xl py-1 text-center hover:bg-forge-pill"><span className="block text-lg font-black">{workoutCount ?? "—"}</span><span className="text-sm text-forge-muted">Treinos</span></button>
+            : <div className="py-1 text-center"><p className="text-lg font-black">{posts.length}</p><p className="text-sm text-forge-muted">Posts</p></div>}
+        </div>
+        <div className={`grid gap-2 ${isOwner ? "grid-cols-3" : "grid-cols-2"}`}>
+          {isOwner ? <>
+            <button type="button" disabled={saving} onClick={() => setEditing(true)} className={whiteButton}>Editar</button>
+            <button type="button" onClick={() => navigate("/alterar-senha")} aria-label="Alterar senha" className="min-h-11 rounded-full border border-forge-border bg-forge-surface text-sm font-bold">Senha</button>
+          </> : <FollowButton isFollowing={isFollowing} loading={followLoading} onClick={toggleFollow} />}
+          <button type="button" onClick={copyProfileLink} aria-label="Copiar link do perfil" className="min-h-11 rounded-full border border-forge-border bg-forge-surface text-sm font-bold">{copied ? "Copiado" : "Link"}</button>
         </div>
       </section>
 
       {isOwner && (
         <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => navigate("/alterar-senha")}
-          className="min-h-11 self-start rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-sm font-bold text-zinc-200 hover:text-[#58c98b] focus-visible:outline-2 focus-visible:outline-[#58c98b]"
-        >
-          Alterar senha
-        </button>
         <button type="button" onClick={() => navigate("/peso")} className="min-h-11 rounded-xl border border-zinc-800 bg-zinc-900 px-4 text-sm font-bold text-zinc-200 hover:text-[#58c98b] focus-visible:outline-[#58c98b]">
           Evolução corporal
         </button>
@@ -650,11 +624,12 @@ export function ProfilePage({
                   )
                   onPostUpdated(updated)
                 }}
-                onDeleted={(postId) =>
+                onDeleted={(postId) => {
                   setPosts((current) =>
                     current.filter((item) => item.id !== postId),
                   )
-                }
+                  onPostDeleted(postId)
+                }}
                 onOpen={() =>
                   navigate(`/post/${post.id}`, {
                     state: { from: `/profile/${profile.username}` },

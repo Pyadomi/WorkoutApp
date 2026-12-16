@@ -4,11 +4,14 @@ import { toast } from "sonner"
 import { decimal, displayDate, exerciseTargets, goalProgress, loadEvolution, localDate, periods, periodStart, resolveExerciseGoalKey, type Goal, type WeighIn } from "../bodyEvolution"
 import { supabase } from "../supabaseClient"
 import type { Cycle, Session } from "../types"
+import { panel as card, whiteButton } from "./ForgeShell"
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
+import { BodyMetrics } from "./BodyMetrics"
 
-const panel = "min-w-0 rounded-2xl border border-zinc-800 bg-zinc-950 p-4 sm:p-5"
+const panel = `${card} min-w-0 p-4`
 const control = "min-h-11 min-w-0 rounded-xl border border-zinc-700 bg-zinc-900 px-3 text-base text-zinc-100 focus-visible:outline-2 focus-visible:outline-[#58c98b]"
-const primary = "min-h-11 rounded-xl bg-[#22a05e] px-4 text-sm font-bold text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#58c98b] disabled:opacity-50"
-const secondary = `${control} font-bold disabled:opacity-50`
+const primary = whiteButton
+const secondary = "min-h-11 rounded-full border border-forge-border bg-forge-surface px-3 text-sm font-bold text-white disabled:opacity-50"
 const kg = (value: number | null | undefined) => value == null ? "—" : `${decimal.format(value)} kg`
 const weighOrder = (a: WeighIn, b: WeighIn) => b.recorded_on.localeCompare(a.recorded_on) || b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)
 const weighColumns = ["recorded_on", "created_at", "id"]
@@ -64,11 +67,13 @@ function State({ status, label, retry }: { status: string; label: string; retry:
     : <><p role="alert" className="mb-3 text-sm text-red-300">Não foi possível carregar {label}.</p><button className={secondary} onClick={retry}>Tentar novamente</button></>}</div>
 }
 
-export function BodyEvolution({ userId }: { userId: string }) {
+export function BodyEvolution({ userId, openRequest }: { userId: string; openRequest?: number }) {
   const store = useRows<WeighIn>("body_weigh_ins", userId, weighColumns)
   const [period, setPeriod] = useState("30d")
   const [draft, setDraft] = useState<{ id?: string; date: string; weight: string } | null>(null)
   const [validation, setValidation] = useState("")
+  const [metrics, setMetrics] = useState(false)
+  const handled = useRef<number | undefined>(undefined)
   const opening = draft ? draft.id ?? "new" : null
   const weightInput = useRef<HTMLInputElement>(null)
   useEffect(() => { if (opening) weightInput.current?.focus() }, [opening])
@@ -96,32 +101,38 @@ export function BodyEvolution({ userId }: { userId: string }) {
     store.clearError()
     setDraft(row ? { id: row.id, date: row.recorded_on, weight: String(row.weight_kg) } : { date: localDate(), weight: "" })
   }
+  useEffect(() => {
+    if (openRequest && openRequest !== handled.current && store.status === "ready") {
+      handled.current = openRequest
+      open()
+    }
+  }, [openRequest, store.status])
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-xl font-black text-white">Evolução corporal</h1><p className="mt-1 text-sm text-zinc-400">Acompanhe suas pesagens privadas.</p></div>
-        <button type="button" className={primary} onClick={() => open()} disabled={store.busy || store.status !== "ready" || !!draft}>Registrar pesagem</button>
-      </header>
       <State status={store.status} label="as pesagens" retry={store.retry} />
-      {(validation || store.error) && <p role="alert" className="text-sm text-red-300">{validation || store.error}</p>}
-      {draft && <form onSubmit={save} className={panel}>
-        <h2 className="mb-3 text-base font-bold text-white">{draft.id ? "Editar pesagem" : "Nova pesagem"}</h2>
+      {!draft && store.error && <p role="alert" className="text-sm text-red-300">{store.error}</p>}
+      {draft && <Dialog open onOpenChange={(isOpen) => { if (!isOpen && !store.busy) setDraft(null) }}><DialogContent>
+        <DialogTitle>{draft.id ? "Editar pesagem" : "Registrar peso corporal"}</DialogTitle>
+        <DialogDescription>Este registro fica visível apenas para você.</DialogDescription>
+        {(validation || store.error) && <p role="alert" className="text-sm text-red-300">{validation || store.error}</p>}
+        <form onSubmit={save}>
         <fieldset disabled={store.busy} className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm text-zinc-300">Data<input type="date" required max={localDate()} value={draft.date} onChange={(event) => setDraft({ ...draft, date: event.target.value })} className={control} /></label>
           <label className="grid gap-1 text-sm text-zinc-300">Peso (kg)<input ref={weightInput} type="number" inputMode="decimal" required min="20" max="400" step="0.01" value={draft.weight} onChange={(event) => setDraft({ ...draft, weight: event.target.value })} className={control} /></label>
           <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary}>{store.busy ? "Salvando…" : "Salvar pesagem"}</button><button type="button" className={secondary} onClick={() => { setDraft(null); setValidation(""); store.clearError() }}>Cancelar</button></div>
         </fieldset>
-      </form>}
+        </form>
+      </DialogContent></Dialog>}
       {store.status === "ready" && <>
-        {rows.length ? <section className={panel} aria-labelledby="weight-chart">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <h2 id="weight-chart" className="text-base font-bold text-white">Peso ao longo do tempo</h2>
-            <label className="grid gap-1 text-sm text-zinc-300">Período<select className={control} value={period} onChange={(event) => setPeriod(event.target.value)}>{periods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+        <section className={panel} aria-labelledby="weight-chart">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 id="weight-chart" className="text-base font-extrabold">Evolução corporal</h2><p className="text-sm text-forge-muted">Pesagens privadas</p></div>
+            <button type="button" className={primary} onClick={() => open()} disabled={store.busy}>Registrar</button>
           </div>
-          <dl className="my-4 grid gap-3 min-[380px]:grid-cols-3">
+          <dl className="my-4 grid grid-cols-3 gap-2 text-center">
             {[
-              ["Peso atual", kg(latest)], ["Início do período", kg(initial)], ["Variação no período", change === null ? "—" : `${change > 0 ? "+" : ""}${kg(change)}`],
-            ].map(([label, value]) => <div key={label} className="rounded-lg bg-zinc-900 p-3"><dt className="text-sm text-zinc-400">{label}</dt><dd className="mt-1 font-bold text-white">{value}</dd></div>)}
+              ["Atual", kg(latest)], ["Inicial", kg(initial)], ["Variação", change === null ? "—" : `${change > 0 ? "+" : ""}${kg(change)}`],
+            ].map(([label, value]) => <div key={label} className="min-w-0 rounded-2xl bg-forge-surface px-1 py-3"><dt className="text-sm text-forge-muted">{label}</dt><dd className={`mt-1 wrap-anywhere text-sm font-black ${label === "Variação" && change !== null ? "text-forge-positive" : "text-white"}`}>{value}</dd></div>)}
           </dl>
           {points.length ? <div className="h-56 min-w-0 sm:h-72" role="img" aria-label="Gráfico de peso. Valores disponíveis no histórico abaixo.">
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -130,11 +141,20 @@ export function BodyEvolution({ userId }: { userId: string }) {
                 <XAxis dataKey="date" tick={{ fill: "#a1a1aa", fontSize: 12 }} minTickGap={24} />
                 <YAxis domain={["auto", "auto"]} width={48} tick={{ fill: "#a1a1aa", fontSize: 12 }} tickFormatter={(value) => decimal.format(value)} />
                 <Tooltip formatter={(value) => [kg(Number(value)), "Peso"]} contentStyle={{ background: "#18181b", borderColor: "#3f3f46", color: "#fff" }} itemStyle={{ color: "#58c98b" }} />
-                <Line type="linear" dataKey="kg" stroke="#58c98b" strokeWidth={2} dot={points.length < 24} isAnimationActive={false} />
+                <Line type="linear" dataKey="kg" stroke="#22c55e" strokeWidth={2} dot={points.length < 24} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
-          </div> : <p className="text-sm text-zinc-400">Nenhuma pesagem neste período. Selecione outro intervalo para consultar registros anteriores.</p>}
-        </section> : <section className={panel}><h2 className="font-bold text-white">Nenhuma pesagem registrada</h2><p className="mt-1 text-sm text-zinc-400">Registre seu peso para acompanhar mudanças e definir sua primeira meta corporal.</p></section>}
+          </div> : <p className="text-sm text-zinc-400">{rows.length ? "Nenhuma pesagem neste período. Selecione outro intervalo." : "Nenhuma pesagem registrada."}</p>}
+          {!!rows.length && <label className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-forge-muted">Período<select className={control} value={period} onChange={(event) => setPeriod(event.target.value)}>{periods.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
+        </section>
+        <section className={`${panel} flex flex-wrap items-center justify-between gap-2`}>
+          <h2 className="text-sm font-extrabold">Medidas corporais</h2>
+          <button className="min-h-11 text-sm font-bold text-rose-400" onClick={() => setMetrics(true)}>Atualizar</button>
+        </section>
+        <Dialog open={metrics} onOpenChange={setMetrics}><DialogContent>
+          <DialogTitle>Medidas corporais</DialogTitle><DialogDescription>Registre altura e peso para acompanhar seu IMC.</DialogDescription>
+          <BodyMetrics userId={userId} onSaved={() => { setMetrics(false); store.retry() }} />
+        </DialogContent></Dialog>
         {!!rows.length && <section className={panel}>
           <h2 className="mb-2 text-base font-bold text-white">Histórico de pesagens</h2>
           <ul className="divide-y divide-zinc-800">{rows.map((row) => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
@@ -153,6 +173,8 @@ export function BodyEvolution({ userId }: { userId: string }) {
 }
 
 type GoalDraft = { goal?: Goal; kind: Goal["kind"]; exercise: string; target: string }
+const goalExerciseKey = (goal?: Goal) =>
+  resolveExerciseGoalKey(goal?.exercise_key ?? null, goal?.exercise_label)
 
 export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { userId: string; cycles: Cycle[]; sessions: Session[]; trainingReady: boolean }) {
   const store = useRows<Goal>("personal_goals", userId, goalColumns)
@@ -163,59 +185,64 @@ export function PersonalGoals({ userId, cycles, sessions, trainingReady }: { use
   const [validation, setValidation] = useState("")
   const opening = draft ? draft.goal?.id ?? "new" : null
   const targetInput = useRef<HTMLInputElement>(null)
+  const draftGoalKey = goalExerciseKey(draft?.goal)
   useEffect(() => { if (opening) targetInput.current?.focus() }, [opening])
   const baseline = draft?.goal ? draft.goal.initial_kg : latest
   const open = (goal?: Goal) => {
     store.clearError()
     setValidation("")
-    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: resolveExerciseGoalKey(goal?.exercise_key ?? null) ?? "", target: goal ? String(goal.target_kg) : "" })
+    setDraft({ goal, kind: goal?.kind ?? (latest === null && exercises.length ? "load" : "weight"), exercise: goalExerciseKey(goal) ?? "", target: goal ? String(goal.target_kg) : "" })
   }
   async function save(event: FormEvent) {
     event.preventDefault()
     if (!draft) return
     const target = Number(draft.target)
     const exercise = exercises.find((item) => item.key === draft.exercise)
-    const retained = Boolean(draft.goal?.exercise_key === draft.exercise)
+    const retained = draftGoalKey !== null && draftGoalKey === draft.exercise
     if (!Number.isFinite(target) || target <= 0 || target > 999999.99) return setValidation("Informe uma carga ou peso válido em kg.")
     if (draft.kind === "weight" && (baseline === null || target < 20 || target > 400 || target === Number(baseline))) {
       return setValidation(baseline === null ? "Registre uma pesagem antes de criar a meta." : "Informe um peso entre 20 e 400 kg, diferente do peso inicial.")
     }
     if (draft.kind === "load" && !exercise && !retained) return setValidation("Selecione um exercício.")
     setValidation("")
-    const fields = { target_kg: target, exercise_key: draft.kind === "load" ? draft.exercise : null, exercise_label: draft.kind === "load" ? exercise?.label.slice(0, 300) ?? draft.goal?.exercise_label : null }
+    const fields = { target_kg: target, exercise_key: draft.kind === "load" ? exercise?.key ?? draft.goal?.exercise_key : null, exercise_label: draft.kind === "load" ? exercise?.label.slice(0, 300) ?? draft.goal?.exercise_label : null }
     if (await store.mutate(draft.goal ? fields : { ...fields, kind: draft.kind, initial_kg: draft.kind === "weight" ? baseline : null },
       draft.goal ? "Meta atualizada" : "Meta criada", draft.goal?.id)) setDraft(null)
   }
 
   return <div className="space-y-4">
     <header className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="text-xl font-black text-white">Metas pessoais</h1><p className="mt-1 text-sm text-zinc-400">Defina objetivos e acompanhe seu progresso.</p></div>
-      <button className={primary} disabled={store.status !== "ready" || store.busy || !!draft} onClick={() => open()}>Criar meta</button>
+      <h2 className="text-base font-extrabold text-white">Metas pessoais</h2>
+      <button className={primary} disabled={store.status !== "ready" || store.busy || !!draft} onClick={() => open()}>+ Criar meta</button>
     </header>
     <State status={store.status} label="as metas" retry={store.retry} />
     <State status={weights.status} label="as pesagens das metas" retry={weights.retry} />
     {!trainingReady && <p role="status" className="text-sm text-zinc-400">Os dados de treino ainda não estão disponíveis para calcular as cargas.</p>}
-    {(validation || store.error) && <p role="alert" className="text-sm text-red-300">{validation || store.error}</p>}
-    {draft && <form onSubmit={save} className={panel}>
-      <h2 className="mb-3 font-bold text-white">{draft.goal ? "Editar meta" : "Nova meta"}</h2>
+    {!draft && store.error && <p role="alert" className="text-sm text-red-300">{store.error}</p>}
+    {draft && <Dialog open onOpenChange={(isOpen) => { if (!isOpen && !store.busy) setDraft(null) }}><DialogContent>
+      <DialogTitle>{draft.goal ? "Editar meta" : "Nova meta"}</DialogTitle>
+      <DialogDescription>Defina um objetivo de peso ou de carga.</DialogDescription>
+      {(validation || store.error) && <p role="alert" className="text-sm text-red-300">{validation || store.error}</p>}
+      <form onSubmit={save}>
       <fieldset disabled={store.busy} className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm text-zinc-300">Tipo de meta<select className={control} value={draft.kind} disabled={!!draft.goal} onChange={(event) => setDraft({ ...draft, kind: event.target.value as Goal["kind"], target: "" })}><option value="weight">Peso corporal</option><option value="load">Carga por exercício</option></select></label>
         <label className="grid gap-1 text-sm text-zinc-300">{draft.kind === "weight" ? "Peso desejado (kg)" : "Carga-alvo (kg)"}<input ref={targetInput} className={control} type="number" inputMode="decimal" required step="0.01" min={draft.kind === "weight" ? "20" : "0.01"} max={draft.kind === "weight" ? "400" : "999999.99"} value={draft.target} onChange={(event) => setDraft({ ...draft, target: event.target.value })} /></label>
         {draft.kind === "load" ? <label className="grid min-w-0 gap-1 text-sm text-zinc-300 sm:col-span-2">Exercício<select className={`${control} w-full`} required value={draft.exercise} onChange={(event) => setDraft({ ...draft, exercise: event.target.value })}>
           <option value="">{exercises.length ? "Selecione um exercício" : "Nenhum exercício disponível"}</option>
-          {!!draft.goal?.exercise_key && !exercises.some((entry) => entry.key === draft.goal?.exercise_key) && <option value={draft.goal.exercise_key}>{draft.goal.exercise_label}</option>}
+          {draftGoalKey && !exercises.some((entry) => entry.key === draftGoalKey) && <option value={draftGoalKey}>{draft.goal?.exercise_label}</option>}
           {exercises.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}
         </select></label> : <p className="text-sm text-zinc-400 sm:col-span-2">{baseline == null ? "Registre uma pesagem antes de criar a meta." : `Peso inicial: ${kg(baseline)}.`}</p>}
         <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={primary}>{store.busy ? "Salvando…" : "Salvar meta"}</button><button type="button" className={secondary} onClick={() => { setDraft(null); setValidation(""); store.clearError() }}>Cancelar</button></div>
       </fieldset>
-    </form>}
+      </form></DialogContent></Dialog>}
     {store.status === "ready" && [false, true].map((done) => {
       const list = store.rows.filter((goal) => Boolean(goal.completed_at) === done)
+      if (done && !list.length) return null
       return <section key={String(done)} className="space-y-3">
-        <h2 className="font-bold text-white">{done ? "Metas concluídas" : "Metas em andamento"}</h2>
+        {done && <h2 className="text-sm font-bold text-forge-muted">Metas concluídas</h2>}
         {!list.length && <p className={`${panel} text-sm text-zinc-400`}>{done ? "As metas que você concluir aparecerão aqui." : "Nenhuma meta em andamento. Crie uma meta de peso ou de carga para começar."}</p>}
         {list.map((goal) => {
-          const exercise = goal.kind === "load" ? exercises.find((item) => item.key === resolveExerciseGoalKey(goal.exercise_key)) : undefined
+          const exercise = goal.kind === "load" ? exercises.find((item) => item.key === goalExerciseKey(goal)) : undefined
           const current = goal.kind === "weight" ? latest : exercise?.best ?? null
           const { percent, reached } = goalProgress(goal, current)
           const title = goal.kind === "weight" ? (Number(goal.target_kg) > Number(goal.initial_kg) ? "Ganhar peso" : "Perder peso") : exercise?.label ?? goal.exercise_label

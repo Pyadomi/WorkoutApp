@@ -1,4 +1,5 @@
 import type { Session, SessionExercise, SetData } from "./types"
+import { exerciseDisplayName, resolveExerciseSnapshotIdentity } from "./exerciseIdentity"
 
 export interface ValidSet {
   weight: number
@@ -25,7 +26,6 @@ export interface PerformanceRecord {
 
 export interface ExerciseHistory {
   key: string
-  exerciseId: string | null
   name: string
   entries: ExerciseEntry[]
   maxWeight: PerformanceRecord | null
@@ -55,6 +55,72 @@ export const completedSessions = (sessions: Session[]) =>
 
 export const sessionDate = (session: Session) =>
   new Date(session.completed_at || session.date || session.created_at)
+
+export const workoutSessionMetrics = (session: Session) => {
+  const sets = session.session_exercises.flatMap((exercise) => exercise.session_sets)
+  const completed = sets.filter((set) => set.completed)
+  return {
+    exercises: session.session_exercises.filter((exercise) =>
+      exercise.session_sets.some((set) => set.completed),
+    ).length,
+    sets: completed.length,
+    reps: completed.reduce((sum, set) => sum + (Number(set.reps) || 0), 0),
+    volume: completed.reduce(
+      (sum, set) => sum + (Number(set.weight) || 0) * (Number(set.reps) || 0),
+      0,
+    ),
+  }
+}
+
+const dayInUserTimezone = (date: Date) =>
+  Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
+  (24 * 60 * 60 * 1000)
+
+export function workoutStreakCount(
+  sessions: Session[],
+  now = new Date(),
+  toleranceDays = 4,
+) {
+  const unique = new Map<string, Date>()
+  completedSessions(sessions).forEach((session) => {
+    const date = sessionDate(session)
+    if (!Number.isFinite(date.getTime()) || date > now) return
+    const current = unique.get(session.id)
+    if (!current || date > current) unique.set(session.id, date)
+  })
+
+  const dates = [...unique.values()].sort(
+    (a, b) => a.getTime() - b.getTime(),
+  )
+  if (!dates.length) return 0
+  if (
+    dayInUserTimezone(now) - dayInUserTimezone(dates[dates.length - 1]) >
+    toleranceDays
+  ) {
+    return 0
+  }
+
+  let count = 1
+  for (let index = dates.length - 1; index > 0; index--) {
+    const gap =
+      dayInUserTimezone(dates[index]) -
+      dayInUserTimezone(dates[index - 1])
+    if (gap > toleranceDays) break
+    count++
+  }
+  return count
+}
+
+export function previousExerciseSets(sessions: Session[], active: Session, exercise: SessionExercise): SetData[] {
+  if (!exercise.original_exercise_id) return []
+  const latest = completedSessions(sessions)
+    .filter((session) => session.id !== active.id && sessionDate(session).getTime() <= new Date(active.started_at).getTime())
+    .sort((a, b) => sessionDate(b).getTime() - sessionDate(a).getTime())
+    .flatMap((session) => session.session_exercises)
+    .find((candidate) => candidate.original_exercise_id === exercise.original_exercise_id &&
+      candidate.session_sets.some((set) => set.completed))
+  return latest?.session_sets.filter((set) => set.completed) ?? []
+}
 
 export const validSets = (exercise: SessionExercise): ValidSet[] =>
   exercise.session_sets.flatMap((set) => {
@@ -122,24 +188,31 @@ export const buildExerciseHistories = (
   sessions: Session[],
 ): ExerciseHistory[] => {
   const histories = new Map<string, {
-    exerciseId: string | null
     name: string
     entries: ExerciseEntry[]
   }>()
 
-  completedSessions(sessions).forEach((session) => {
+  const uniqueSessions = new Map(completedSessions(sessions).map((session) => [session.id, session]))
+  uniqueSessions.forEach((session) => {
+    const sessionGroups = new Map<string, { name: string; sets: ValidSet[] }>()
     session.session_exercises.forEach((exercise) => {
       const sets = validSets(exercise)
       if (!sets.length) return
 
-      // Legacy exercises without a stable original id remain isolated rather
-      // than being merged by a potentially ambiguous display name.
-      const key = exercise.original_exercise_id
-        ? `exercise:${exercise.original_exercise_id}`
-        : `legacy:${exercise.id}`
+      // Only fall back to a legacy reference when there is no recoverable name.
+      const identity = resolveExerciseSnapshotIdentity(exercise)
+      const key = identity?.key ??
+        `legacy-exercise:${JSON.stringify([session.user_id, exercise.original_exercise_id || exercise.id])}`
+      const group = sessionGroups.get(key) ?? {
+        name: identity?.label ?? (exerciseDisplayName(exercise.exercise_name) || "Exercício removido"),
+        sets: [],
+      }
+      group.sets.push(...sets)
+      sessionGroups.set(key, group)
+    })
+    sessionGroups.forEach(({ name, sets }, key) => {
       const current = histories.get(key) || {
-        exerciseId: exercise.original_exercise_id || null,
-        name: exercise.exercise_name,
+        name,
         entries: [],
       }
       current.entries.push({
@@ -200,8 +273,9 @@ const metricForWeek = (sessions: Session[], start: Date): WeeklyMetric => {
 export const weeklyMetrics = (
   sessions: Session[],
   weeks: number,
+  now = new Date(),
 ): WeeklyMetric[] => {
-  const current = startOfWeek(new Date())
+  const current = startOfWeek(now)
   return Array.from({ length: weeks }, (_, index) => {
     const start = new Date(current)
     start.setDate(start.getDate() - (weeks - index - 1) * 7)
