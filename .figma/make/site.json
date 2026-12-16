@@ -1,7 +1,10 @@
+
 {
-  "description": "Create and share fitness stickers as true transparent PNGs, preserving crisp graphics for use across social apps and photos.",
+  "title": "Redefit",
+  "description": "Redefit — organize suas fichas, registre seus treinos e acompanhe sua evolução.",
+  "language": "pt-BR",
   "robots": {
-    "index": false
+    "index": true
   },
   "accessibility": {
     "addBypassLinks": false,
