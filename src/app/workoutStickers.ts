@@ -9,6 +9,23 @@ export const stickerTemplates = [
 
 export type StickerTemplate = typeof stickerTemplates[number]["id"]
 
+const pngMime = "image/png"
+const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10]
+
+async function encodeStickerPng(canvas: HTMLCanvasElement, template: StickerTemplate) {
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (result?.type === pngMime) resolve(result)
+      else reject(new Error("O navegador não gerou um PNG"))
+    }, pngMime)
+  })
+  const signature = new Uint8Array(await blob.slice(0, pngSignature.length).arrayBuffer())
+  if (!pngSignature.every((byte, index) => signature[index] === byte)) {
+    throw new Error("Assinatura PNG inválida")
+  }
+  return new File([blob], `redefit-sticker-${template}.png`, { type: blob.type })
+}
+
 // Crop only empty pixels, with a small safety margin for the antialiased edges.
 function cropSticker(source: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   const { width, height } = source
@@ -30,6 +47,7 @@ function cropSticker(source: HTMLCanvasElement, ctx: CanvasRenderingContext2D) {
   output.height = bottom - top + 1 + margin * 2
   const outputCtx = output.getContext("2d", { alpha: true })
   if (!outputCtx) throw new Error("Canvas indisponível")
+  outputCtx.clearRect(0, 0, output.width, output.height)
   outputCtx.drawImage(source, margin - left, margin - top)
   return output
 }
@@ -48,6 +66,7 @@ export async function createWorkoutSticker(details: WorkoutDetails, template: St
     await Promise.all(["700", "900", "italic 900"].map((weight) => document.fonts.load(`${weight} 24px ${family}`, details.name)))
   } catch { /* The browser uses the available fallback fonts. */ }
 
+  ctx.clearRect(0, 0, source.width, source.height)
   ctx.scale(3, 3)
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
@@ -145,11 +164,5 @@ export async function createWorkoutSticker(details: WorkoutDetails, template: St
   }
 
   // No background is ever painted. Save, clipboard and native share reuse this file.
-  const output = cropSticker(source, ctx)
-  return new Promise<File>((resolve, reject) => {
-    output.toBlob((blob) => {
-      if (!blob) return reject(new Error("Não foi possível gerar o sticker PNG"))
-      resolve(new File([blob], `redefit-sticker-${template}.png`, { type: "image/png" }))
-    }, "image/png")
-  })
+  return encodeStickerPng(cropSticker(source, ctx), template)
 }

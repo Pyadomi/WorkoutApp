@@ -120,7 +120,7 @@ export function WorkoutShareDialog({ session, onClose, onReturnFocus }: {
               }} className={`relative grid h-[clamp(7.5rem,23dvh,12rem)] min-w-0 grid-rows-[1fr_auto] overflow-hidden rounded-2xl border bg-forge-surface text-sm font-bold ${selected ? "border-white ring-1 ring-white ring-inset" : "border-forge-border hover:border-zinc-400"} ${focus}`}>
                 <span className="grid min-h-0 place-items-center bg-[repeating-conic-gradient(#252529_0%_25%,#19191d_0%_50%)] bg-size-[16px_16px] px-1 py-2">
                   {preview && preview !== "error" ? (
-                    <img src={preview.url} alt="" style={{ width: previewWidth }} className="h-full min-h-0 max-h-[90%] object-contain" onError={() => {
+                    <img src={preview.url} alt="" draggable={false} style={{ width: previewWidth }} className="pointer-events-none h-full min-h-0 max-h-[90%] object-contain" onError={() => {
                       setStickers((current) => current[id] === preview ? { ...current, [id]: "error" } : current)
                     }} />
                   ) : <span className="rounded-md bg-forge-bg px-2 py-1 text-zinc-200">{preview === "error" ? "Indisponível" : "Preparando…"}</span>}
@@ -152,7 +152,7 @@ export function WorkoutShareDialog({ session, onClose, onReturnFocus }: {
             </div>
             <p className="text-center text-sm text-zinc-300">
               {fileShare
-                ? "Escolha Instagram ou WhatsApp no menu do dispositivo. O Instagram pode importar o PNG como foto, não como sticker."
+                ? "Escolha Instagram ou outro app no menu do dispositivo. O destino pode importar o PNG como foto, não como sticker."
                 : "O envio de imagens pelo menu do dispositivo não está disponível neste navegador."}
             </p>
             {canCopy && <p className="text-center text-sm text-zinc-300">Para sobrepor sem baixar, tente copiar e colar no Story.</p>}
