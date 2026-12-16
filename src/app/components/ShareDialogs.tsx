@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Copy, Download, Instagram, MessageCircle, Share2 } from "lucide-react"
+import { Check, Copy, Download, Instagram, MessageCircle, Share2 } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import type { Post, Session } from "../types"
 import {
-  canCopyPng, createWorkoutStory, loadPostSharePhoto, postShareText, shareImage,
-  storyTemplates, supportsFileShare, supportsTextShare, whatsappTextUrl,
+  canCopyPng, loadPostSharePhoto, postShareText, shareImage,
+  supportsFileShare, supportsTextShare, whatsappTextUrl,
   workoutShareDetails, workoutShareText,
 } from "../share"
-import type { StoryTemplate } from "../share"
+import { createWorkoutSticker, stickerTemplates } from "../workoutStickers"
+import type { StickerTemplate } from "../workoutStickers"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog"
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-400"
@@ -38,6 +40,23 @@ function useShareAction() {
   return { run, busy, message, setMessage }
 }
 
+function StickerAction({ icon: Icon, label, emphasis, ...props }: {
+  icon: LucideIcon
+  label: string
+  emphasis?: boolean
+} & ({ href: string; download: string } | { onClick: () => void; disabled: boolean })) {
+  const style = `group flex min-h-11 min-w-0 flex-col items-center gap-1.5 rounded-xl px-0.5 py-1 text-center text-sm leading-tight font-bold disabled:opacity-60 ${focus}`
+  const content = <>
+    <span className={`grid size-11 place-items-center rounded-full border ${emphasis ? "border-forge-accent bg-forge-accent text-white group-hover:bg-[#be123c]" : "border-forge-border bg-forge-pill text-white group-hover:bg-forge-surface"}`}>
+      <Icon size={19} aria-hidden="true" />
+    </span>
+    {label}
+  </>
+  return "href" in props
+    ? <a {...props} className={style}>{content}</a>
+    : <button {...props} className={style} type="button">{content}</button>
+}
+
 export function WorkoutShareDialog({ session, onClose, onReturnFocus }: {
   session: Session
   onClose: () => void
@@ -45,23 +64,23 @@ export function WorkoutShareDialog({ session, onClose, onReturnFocus }: {
 }) {
   const details = useMemo(() => workoutShareDetails(session), [session])
   const text = workoutShareText(details)
-  const [template, setTemplate] = useState<StoryTemplate>("summary")
-  const [cards, setCards] = useState<Partial<Record<StoryTemplate, Downloadable | "error">>>({})
+  const [template, setTemplate] = useState<StickerTemplate>("resumo")
+  const [stickers, setStickers] = useState<Partial<Record<StickerTemplate, Downloadable | "error">>>({})
   const [attempt, setAttempt] = useState(0)
   const { run, busy, message, setMessage } = useShareAction()
 
   useEffect(() => {
     let active = true
     const urls: string[] = []
-    setCards({})
-    for (const { id } of storyTemplates) {
-      void createWorkoutStory(details, id).then((file) => {
+    setStickers({})
+    for (const { id } of stickerTemplates) {
+      void createWorkoutSticker(details, id).then((file) => {
         if (!active) return
         const url = URL.createObjectURL(file)
         urls.push(url)
-        setCards((current) => ({ ...current, [id]: { file, url } }))
+        setStickers((current) => ({ ...current, [id]: { file, url } }))
       }).catch(() => {
-        if (active) setCards((current) => ({ ...current, [id]: "error" }))
+        if (active) setStickers((current) => ({ ...current, [id]: "error" }))
       })
     }
     return () => {
@@ -70,73 +89,81 @@ export function WorkoutShareDialog({ session, onClose, onReturnFocus }: {
     }
   }, [details, attempt])
 
-  const card = cards[template]
-  const fileShare = Boolean(card && card !== "error" && supportsFileShare(card.file))
-  const shareFailure = "Não foi possível enviar o PNG. Salve a imagem ou copie-a para compartilhar manualmente."
+  const sticker = stickers[template]
+  const ready = sticker && sticker !== "error" ? sticker : undefined
+  const fileShare = ready && supportsFileShare(ready.file)
+  const canCopy = canCopyPng()
+  const shareFailure = "O menu não conseguiu receber o PNG. Tente copiar ou salvar o arquivo."
+  const stickerDescription: Record<StickerTemplate, string> = {
+    resumo: `${details.name}, ${details.volume} de volume, ${details.exercises}, ${details.sets}, ${details.duration}`,
+    sessao: `Sessão registrada: ${details.name}, ${details.time}, ${details.date}`,
+    volume: `${details.volume} de volume total, ${details.name}`,
+    atividade: `${details.name}, ${details.sets}, ${details.duration}`,
+  }
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className={dialog} onCloseAutoFocus={(event) => {
+      <DialogContent className={`${dialog} max-h-[calc(100dvh-1.5rem)] max-w-[25rem] gap-4 border-2 bg-forge-bg px-3 pt-4 pb-3 sm:px-5 [&>button:last-child]:top-2.5 [&>button:last-child]:right-auto [&>button:last-child]:left-2 [&>button:last-child]:bg-transparent [&>button:last-child]:hover:bg-forge-pill [&>[data-slot=dialog-title]]:pr-0`} onCloseAutoFocus={(event) => {
         event.preventDefault()
         onReturnFocus()
       }}>
-        <DialogTitle>Compartilhar treino</DialogTitle>
-        <DialogDescription>Treino salvo. Escolha um modelo para compartilhar.</DialogDescription>
-        <div role="group" aria-label="Modelo do card" className="grid grid-cols-2 gap-2">
-          {storyTemplates.map(({ id, label }) => (
-            <button key={id} type="button" aria-pressed={template === id} onClick={() => {
-              setTemplate(id)
-              setMessage("")
-            }} className={`${action} rounded-xl ${template === id ? "border-rose-400 bg-forge-pill" : "text-zinc-300"}`}>
-              {label}
-            </button>
-          ))}
+        <DialogTitle className="min-h-8 self-center py-1 pl-10 text-center text-sm font-black tracking-wide uppercase">Stickers PNG transparentes</DialogTitle>
+        <DialogDescription className="-mt-3 text-center text-zinc-300">Treino salvo. Escolha seu sticker.</DialogDescription>
+        <div role="group" aria-label="Modelos de sticker" className="grid grid-cols-2 gap-2.5">
+          {stickerTemplates.map(({ id, label, previewWidth }) => {
+            const preview = stickers[id]
+            const selected = template === id
+            return (
+              <button key={id} type="button" aria-pressed={selected} aria-label={label} onClick={() => {
+                setTemplate(id)
+                setMessage("")
+              }} className={`relative grid h-[clamp(7.5rem,23dvh,12rem)] min-w-0 grid-rows-[1fr_auto] overflow-hidden rounded-2xl border bg-forge-surface text-sm font-bold ${selected ? "border-white ring-1 ring-white ring-inset" : "border-forge-border hover:border-zinc-400"} ${focus}`}>
+                <span className="grid min-h-0 place-items-center bg-[repeating-conic-gradient(#252529_0%_25%,#19191d_0%_50%)] bg-size-[16px_16px] px-1 py-2">
+                  {preview && preview !== "error" ? (
+                    <img src={preview.url} alt="" style={{ width: previewWidth }} className="h-full min-h-0 max-h-[90%] object-contain" onError={() => {
+                      setStickers((current) => current[id] === preview ? { ...current, [id]: "error" } : current)
+                    }} />
+                  ) : <span className="rounded-md bg-forge-bg px-2 py-1 text-zinc-200">{preview === "error" ? "Indisponível" : "Preparando…"}</span>}
+                </span>
+                <span className="border-t border-forge-border py-1.5 text-zinc-100">{label}</span>
+                {selected && <span className="absolute top-2 right-2 grid size-5 place-items-center rounded-full bg-white text-forge-bg">
+                  <Check size={14} strokeWidth={3} aria-hidden="true" />
+                </span>}
+              </button>
+            )
+          })}
         </div>
-        <figure className="mx-auto w-[min(100%,10.5rem,34dvh)]">
-          {card && card !== "error" ? (
-            <img src={card.url} alt={text} width={1080} height={1920} className="h-auto w-full rounded-xl border border-forge-border" onError={() => {
-              setCards((current) => current[template] === card ? { ...current, [template]: "error" } : current)
-            }} />
-          ) : (
-            <div role="status" className="grid aspect-[9/16] place-content-center gap-2 rounded-xl border border-forge-border bg-forge-bg p-2 text-center text-sm">
-              {card === "error" ? <>
-                Não foi possível gerar a imagem.
-                <button className={action} type="button" onClick={() => setAttempt((value) => value + 1)}>Tentar novamente</button>
-              </> : "Preparando PNG…"}
+        <p role="status" className="sr-only">{ready ? stickerDescription[template] : "Sticker selecionado sem prévia."}</p>
+        <div className="grid gap-1.5 border-t border-forge-border pt-2">
+          {ready ? <>
+            <div className="grid auto-cols-fr grid-flow-col gap-1" role="group" aria-label="Ações para o sticker">
+              {fileShare && <StickerAction icon={Instagram} label="Instagram" emphasis disabled={busy} onClick={() => void run(
+                () => shareImage(ready.file), shareFailure,
+              )} />}
+              <StickerAction icon={Download} label="Salvar PNG" href={ready.url} download={ready.file.name} />
+              {canCopy && <StickerAction icon={Copy} label="Copiar PNG" disabled={busy} onClick={() => void run(
+                () => navigator.clipboard.write([new ClipboardItem({ "image/png": ready.file })]),
+                "Não foi possível copiar o PNG. Use Salvar PNG.",
+                "PNG copiado. Se o Instagram aceitar colar imagens, cole-o sobre a foto ou o vídeo do Story.",
+              )} />}
+              {fileShare && <StickerAction icon={Share2} label="Mais" disabled={busy} onClick={() => void run(
+                () => shareImage(ready.file), shareFailure,
+              )} />}
             </div>
-          )}
-        </figure>
-        {card && card !== "error" && <>
-          <div className="grid grid-cols-2 gap-2">
-            {fileShare && <>
-              <button type="button" aria-label="Compartilhar no Instagram pelo menu do dispositivo" className={primary} disabled={busy} onClick={() => void run(() => shareImage(card.file), shareFailure)}>
-                <Instagram size={17} aria-hidden="true" className="shrink-0" /> Instagram
-              </button>
-              <button type="button" className={action} disabled={busy} onClick={() => void run(() => shareImage(card.file, text), shareFailure)}>
-                <Share2 size={17} aria-hidden="true" className="shrink-0" /> Outros apps
-              </button>
-            </>}
-            <a href={card.url} download={card.file.name} className={`${action} ${!fileShare && !canCopyPng() ? "col-span-2" : ""}`}>
-              <Download size={17} aria-hidden="true" className="shrink-0" /> Salvar PNG
-            </a>
-            {canCopyPng() && <button type="button" className={action} disabled={busy} onClick={() => void run(
-              () => navigator.clipboard.write([new ClipboardItem({ "image/png": card.file })]),
-              "Não foi possível copiar a imagem. Use Salvar PNG.",
-              "Imagem copiada.",
-            )}>
-              <Copy size={17} aria-hidden="true" className="shrink-0" /> Copiar PNG
-            </button>}
-          </div>
-          <p className="text-sm text-forge-muted">
-            {fileShare
-              ? "Escolha Instagram Stories ou WhatsApp no menu do dispositivo, se disponível. Se Stories não aparecer, salve o PNG."
-              : "Este navegador não compartilha imagens pelo menu do dispositivo. Salve o PNG para anexá-lo manualmente."}
-          </p>
-        </>}
-        {(!fileShare || message === shareFailure) && <a className={action} href={whatsappTextUrl(text)} target="_blank" rel="noopener noreferrer">
-          <MessageCircle size={17} aria-hidden="true" /> Enviar resumo no WhatsApp
-        </a>}
-        <p role="status" className="text-sm text-zinc-200 empty:hidden">{message}</p>
+            <p className="text-center text-sm text-zinc-300">
+              {fileShare
+                ? "Escolha Instagram ou WhatsApp no menu do dispositivo. O Instagram pode importar o PNG como foto, não como sticker."
+                : "O envio de imagens pelo menu do dispositivo não está disponível neste navegador."}
+            </p>
+            {canCopy && <p className="text-center text-sm text-zinc-300">Para sobrepor sem baixar, tente copiar e colar no Story.</p>}
+          </> : sticker === "error" ? (
+            <button className={action} type="button" onClick={() => setAttempt((value) => value + 1)}>Gerar stickers novamente</button>
+          ) : <p className="text-center text-sm text-zinc-300">Preparando o PNG selecionado…</p>}
+          <p role="status" className="text-center text-sm text-zinc-200 empty:hidden">{message}</p>
+          <a className={`mx-auto flex min-h-11 items-center justify-center gap-2 rounded-full px-2 text-center text-sm font-bold text-zinc-200 hover:text-white ${focus}`} href={whatsappTextUrl(text)} target="_blank" rel="noopener noreferrer">
+            <MessageCircle size={16} className="shrink-0" aria-hidden="true" /> Enviar resumo no WhatsApp
+          </a>
+        </div>
       </DialogContent>
     </Dialog>
   )
