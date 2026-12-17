@@ -1,8 +1,8 @@
-# Forge Tracker Premium - Sistema de Treino com Supabase
+#  Sistema de Treino
 
 Aplicação completa de rastreamento de treinos em TypeScript/React com autenticação e banco de dados Supabase.
 
-## 🚀 Características
+##  Características
 
 - ✅ **Autenticação completa** - Login e registro com Supabase Auth
 - ✅ **Rastreamento de treinos** - Registre séries, repetições e carga
@@ -13,12 +13,12 @@ Aplicação completa de rastreamento de treinos em TypeScript/React com autentic
 - ✅ **Banco de dados em nuvem** - Seus dados sincronizados e seguros
 - ✅ **Interface mobile-first** - Otimizada para uso no celular
 
-## 📋 Pré-requisitos
+##  Pré-requisitos
 
 1. **Conta no Supabase** - [supabase.com](https://supabase.com)
 2. **Projeto Supabase conectado** - Você já conectou via Figma Make
 
-## 🛠️ Configuração do Banco de Dados
+##  Configuração do Banco de Dados
 
 ### Passo 1: Executar o Script SQL
 
@@ -46,7 +46,7 @@ Para upload de fotos:
 2. Verifique se o bucket `forge-photos` foi criado
 3. Se não, crie manualmente e marque como **Public**
 
-## 🎯 Como Usar
+## Como Usar
 
 ### 1. Criar Conta
 
@@ -70,7 +70,6 @@ Para upload de fotos:
    - Selecione a semana atual
    - Escolha o treino do dia (Upper A, Lower A, etc)
    - Preencha carga (kg) e repetições para cada série
-   - Use os botões + e - para ajustar rapidamente
    - Adicione observações opcionais
    - Anexe uma foto de progressão (opcional)
    - Clique em **Finalizar & Publicar**
@@ -87,9 +86,9 @@ Para upload de fotos:
 - Curta e comente progressos
 - Inspire-se e seja inspirado
 
-## 📱 Funcionalidades por Tab
+## Funcionalidades por Tab
 
-### 🏋️ TREINAR (hoje)
+###  TREINAR (hoje)
 - Seleção de ficha ativa
 - Navegação por semanas
 - Escolha de treino do dia
@@ -98,49 +97,31 @@ Para upload de fotos:
 - Observações por sessão
 - Finalização e publicação automática
 
-### 📱 FEED
+###  FEED
 - Posts de treinos concluídos
 - Fotos de progressão
 - Sistema de curtidas
 - Comentários
 - Data e treino realizado
 
-### 👤 PERFIL
+###  PERFIL
 - Informações do usuário
 - Estatísticas de treinos
 - Total de posts
 - Bio personalizável
 
-## 🎨 Fichas de Treino Incluídas
 
-As fichas abaixo continuam disponíveis para contas que já as possuíam. Novas contas
-não recebem divisões obrigatórias: cada usuário monta suas próprias fichas na aba
-**FICHAS**.
-
-### Hipertrofia (Cutting) - 8 semanas
-Divisão Upper/Lower focada em manter massa muscular:
-- **Upper A** - Peito, costas, ombros, braços
-- **Lower A** - Agachamento, posterior, panturrilha
-- **Upper B** - Variação de superiores
-- **Lower B** - Variação de inferiores
-
-### Powerbuilding (Bulking) - 10 semanas
-Foco híbrido força + hipertrofia:
-- **Upper A (Força)** - 3-5 reps compostos
-- **Lower A (Força)** - 3-5 reps agachamento/terra
-- **Upper B (Hipertrofia)** - 8-12 reps
-- **Lower B (Hipertrofia)** - 8-12 reps
 
 ## 🔒 Segurança
 
 O sistema usa **Row Level Security (RLS)** do Supabase:
 
-- ✅ Usuários só veem seus próprios dados
-- ✅ Posts são públicos para usuários autenticados
-- ✅ Ninguém pode editar dados de outros
-- ✅ Upload de fotos protegido por autenticação
+-  Usuários só veem seus próprios dados
+-  Posts são públicos para usuários autenticados
+-  Ninguém pode editar dados de outros
+-  Upload de fotos protegido por autenticação
 
-## 🐛 Solução de Problemas
+##  Solução de Problemas
 
 ### "Erro ao carregar perfil"
 → Execute o script SQL `SUPABASE_SETUP.sql`
@@ -157,7 +138,7 @@ O sistema usa **Row Level Security (RLS)** do Supabase:
 ### Fotos não fazem upload
 → Verifique se o bucket `forge-photos` existe e é público
 
-## 📁 Estrutura do Projeto
+##  Estrutura do Projeto
 
 ```
 src/
@@ -179,7 +160,7 @@ CONFIGURACAO_SUPABASE.md       # Guia detalhado de configuração
 README.md                      # Este arquivo
 ```
 
-## 🎯 Próximos Passos
+##  Próximos Passos
 
 Após configurar tudo:
 
@@ -189,48 +170,23 @@ Após configurar tudo:
 4. **Veja o post aparecer no feed**
 5. **Acompanhe sua progressão** semana a semana
 
-## 💡 Dicas de Uso
 
-- **Progressão gradual**: Aumente 2-5% de carga por semana
-- **Registre sempre**: Mesmo treinos ruins são dados valiosos
-- **Compare semanalmente**: Veja suas cargas da semana anterior
-- **Use fotos**: Progressão visual motiva muito
-- **Seja consistente**: O app mostra claramente sua frequência
+ "Transforme seu treino em progressão contínua"
 
-## ⚔️ Filosofia Forge Tracker
-
-> "Transforme seu treino em progressão contínua"
-
-O Forge Tracker foi criado para atletas que:
-- ✅ Levam o treino a sério
-- ✅ Querem ver progressão real em carga
-- ✅ Buscam constância acima de perfeição
-- ✅ Valorizam dados objetivos
+Criado para quem:
+-  Leva o treino a sério
+-  Quer ver progressão real em carga
+-  Busca constância acima de perfeição
+-  Valoriza dados objetivos
 
 ---
 
-**Desenvolvido com ⚔️ para guerreiros da força**
 
-## 🆘 Suporte
+##  Suporte
 
 Problemas com:
 - **Supabase**: Consulte `CONFIGURACAO_SUPABASE.md`
 - **SQL**: Verifique o arquivo `SUPABASE_SETUP.sql`
 - **Funcionalidades**: Leia este README completamente
 
-## 📝 Notas Importantes
 
-⚠️ **Este é um ambiente de prototipagem**
-- Não use para dados altamente sensíveis
-- Não armazene informações médicas críticas
-- Ideal para uso pessoal e pequenos grupos
-
-✅ **Perfeito para**
-- Rastreamento pessoal de treinos
-- Grupos de treino e amigos
-- Acompanhamento de progressão
-- Motivação e consistência
-
----
-
-Bons treinos! 🔥💪
