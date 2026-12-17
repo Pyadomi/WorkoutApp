@@ -112,7 +112,7 @@ Para upload de fotos:
 
 
 
-## 🔒 Segurança
+##  Segurança
 
 O sistema usa **Row Level Security (RLS)** do Supabase:
 
